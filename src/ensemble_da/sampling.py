@@ -286,9 +286,10 @@ def generate_ensemble(state, n_members, *, sampler, transform='none', log_center
     transform='log' : x_m = state * exp(e_m) (log_center='median': state is the median of every
                       component) or state * exp(e_m - var/2) ('mean': state is the mean); the sampler
                       covariance is that of log x. E.g. std = ln(GSD), or log1p(cv^2) ** 0.5.
-    Components with zero variance keep their exact value. oversample: improved sampling (GaussianSampler.sample),
-    whose ensemble mean in the analysis space is exactly the state (log state); log_center='mean' is a contract
-    for independent members (with the improved sampling E[x] would fall below the state).
+    Components with zero variance keep their exact value. oversample: improved sampling (GaussianSampler.sample).
+    Its ensemble mean in the analysis space is exactly the state (log state), and log_center='median' still holds
+    (each member's perturbation is symmetric about zero); log_center='mean' is a contract for independent members
+    (with the improved sampling E[x] would fall below the state).
     """
     if oversample is not None and transform == 'log' and log_center == 'mean':
         raise ValueError("log_center='mean' needs independent members (oversample=None)")
