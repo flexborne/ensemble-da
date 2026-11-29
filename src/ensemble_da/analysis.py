@@ -46,4 +46,10 @@ def analysis_update(B, H, Y, R, Xf):
     else:                                            # general linear observation operator
         BHt = B @ H.T
         S = H @ BHt + R
-    return Xf + BHt @ cho_solve(cho_factor(S, lower=True), Y - apply_operator(H, Xf))
+    return Xf + BHt @ solve_innovation(S, Y - apply_operator(H, Xf))
+
+
+def solve_innovation(S, V) -> np.ndarray:
+    """S^-1 V for the (p, p) innovation covariance S = H B H^T + R: one Cholesky factorization
+    shared by every member (the columns of V)."""
+    return cho_solve(cho_factor(S, lower=True), V)

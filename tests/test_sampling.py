@@ -1,0 +1,190 @@
+"""Ensemble generation: exact covariance of every sampler, the log-normal contract, AR(1) in time."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from ensemble_da import GaussianSampler, ar1_step, gaussian_covariance, generate_ensemble, generate_trajectory
+
+
+def operator_covariance(sampler):
+    """A A^T of the sampler's linear map, from the images of the white-noise basis vectors."""
+    A = sampler._apply(np.eye(sampler._noise_size))
+    return A @ A.T
+
+
+def kernel(points, std, length):
+    """Independent reference: s_i s_j exp(-sum_a ((x_ia - x_ja) / L_a)^2), element by element."""
+    x = np.atleast_2d(np.asarray(points, dtype=float).T).T
+    s = np.broadcast_to(std, (len(x),))
+    L = np.broadcast_to(length, (x.shape[1],))
+    return np.array([[s[i] * s[j] * np.exp(-np.sum(((x[i] - x[j]) / L) ** 2)) for j in range(len(x))]
+                     for i in range(len(x))])
+
+
+def grid_points(shape, spacing):
+    axes = [np.arange(n) * h for n, h in zip(shape, np.broadcast_to(spacing, (len(shape),)))]
+    return np.stack(np.meshgrid(*axes, indexing='ij'), axis=-1).reshape(-1, len(shape))
+
+
+def periodic_kernel(n, h, L, images=400):
+    """Periodized Gaussian on a circle of n points by a long direct sum over images."""
+    d = (np.arange(n)[:, None] - np.arange(n)[None, :]) * h
+    c = sum(np.exp(-(((d + k * n * h) / L) ** 2)) for k in range(-images, images + 1))
+    return c / c[0, 0]
+
+
+def _rel(a, b):
+    return np.abs(a - b).max() / np.abs(b).max()
+
+
+def _matrices():
+    rng = np.random.default_rng(0)
+    A = rng.standard_normal((6, 6))
+    low = rng.standard_normal((6, 2))
+    x = np.array([0.0, 0.3, 0.3, 1.0, 2.0, 2.5])                       # a repeated point
+    return {'spd': A @ A.T + np.eye(6), 'rank 2': low @ low.T, 'fully correlated': np.ones((6, 6)),
+            'repeated point': gaussian_covariance(x, std=1.0, correlation_length=0.8)}
+
+
+@pytest.mark.parametrize('name', list(_matrices()))
+@pytest.mark.parametrize('scale', [1e-12, 1.0, 1e12])
+def test_covariance_factor_reproduces_the_matrix(name, scale):
+    B = _matrices()[name] * scale
+    s = GaussianSampler.from_covariance(B)
+    assert _rel(operator_covariance(s), B) < 1e-12
+    np.testing.assert_allclose(s.variance, np.diag(B), rtol=1e-12)
+
+
+def test_zero_covariance_gives_exact_zeros():
+    s = GaussianSampler.from_covariance(np.zeros((3, 3)))
+    assert np.array_equal(s.sample(4, rng=1), np.zeros((3, 4)))
+
+
+@pytest.mark.parametrize('B, message', [(np.array([[1.0, 0.5], [0.0, 1.0]]), 'symmetric'),
+                                        (np.array([[1.0, 2.0], [2.0, 1.0]]), 'positive semi-definite')])
+def test_invalid_covariance_is_rejected(B, message):
+    with pytest.raises(ValueError, match=message):
+        GaussianSampler.from_covariance(B)
+
+
+def test_std_and_factor_samplers():
+    s = GaussianSampler.from_std([0.5, 0.0, 2.0])
+    assert np.allclose(operator_covariance(s), np.diag([0.25, 0.0, 4.0]))
+    assert GaussianSampler.from_std(0.3, size=4).variance.tolist() == pytest.approx([0.09] * 4)
+    A = np.array([[1.0, 0.0], [1.0, 1.0], [0.0, 2.0]])
+    f = GaussianSampler.from_factor(A)
+    assert np.allclose(operator_covariance(f), A @ A.T) and np.allclose(f.variance, [1, 2, 4])
+    assert f.sample(5, rng=3).shape == (3, 5) and np.array_equal(f.sample(5, rng=3), f.sample(5, rng=3))
+
+
+@pytest.mark.parametrize('points, std, length', [
+    (np.linspace(0, 1, 5), 1.0, 0.3),                                          # isotropic, 1-D
+    (np.random.default_rng(1).uniform(0, 10, (7, 2)), np.linspace(0, 2, 7), (4.0, 1.0)),   # anisotropic
+    ([[0, 0, 0], [0, 0, 0], [1, 2, 0.5]], [1.0, 0.0, 3.0], 2.0),              # repeated point, zero std
+])
+def test_gaussian_covariance_and_coordinate_sampler(points, std, length):
+    ref = kernel(points, std, length)
+    assert np.allclose(gaussian_covariance(points, std=std, correlation_length=length), ref, rtol=1e-14, atol=0)
+    s = GaussianSampler.from_coordinates(points, std=std, correlation_length=length)
+    assert np.abs(operator_covariance(s) - ref).max() < 1e-12 * np.abs(ref).max()
+
+
+@pytest.mark.parametrize('shape, spacing, length', [
+    ((7,), 1.0, 2.0), ((8,), 1.0, 2.0), ((9,), 1.0, 50.0), ((8,), 1.0, 0.2),    # odd/even, long and short L
+    ((6, 5), (1.0, 0.5), (1.5, 3.0)), ((1, 6), 1.0, (3.0, 1.2)), ((4, 3, 5), (1, 2, 1), (0.7, 5.0, 2.0)),
+])
+def test_grid_sampler_is_the_exact_grid_kernel(shape, spacing, length):
+    std = np.linspace(0.5, 2.0, int(np.prod(shape)))
+    s = GaussianSampler.from_grid(shape, std=std.reshape(shape), spacing=spacing, correlation_length=length)
+    ref = kernel(grid_points(shape, spacing), std, length)
+    assert _rel(operator_covariance(s), ref) < 1e-13
+    assert np.allclose(s.variance, std ** 2)
+
+
+@pytest.mark.parametrize('n, h, L', [(10, 1.0, 2.0), (10, 1.0, 30.0), (16, 0.5, 0.3), (7, 1.0, 7.0)])
+def test_periodic_axis_is_the_periodized_gaussian(n, h, L):
+    s = GaussianSampler.from_grid(n, std=1.0, spacing=h, correlation_length=L, periodic=True)
+    assert np.abs(operator_covariance(s) - periodic_kernel(n, h, L)).max() < 1e-13
+
+
+def test_mixed_periodic_and_open_axes():
+    s = GaussianSampler.from_grid((6, 8), std=1.0, spacing=1.0, correlation_length=(2.0, 3.0), periodic=(False, True))
+    ref = np.kron(kernel(np.arange(6.0), 1.0, 2.0), periodic_kernel(8, 1.0, 3.0))   # C order: last axis fastest
+    assert np.abs(operator_covariance(s) - ref).max() < 1e-13
+
+
+def test_large_grid_sample_statistics():
+    n, L = 4096, 20.0
+    E = GaussianSampler.from_grid(n, std=2.0, spacing=1.0, correlation_length=L).sample(200, rng=5)
+    assert E.shape == (n, 200)
+    assert abs(E.var() / 4.0 - 1.0) < 0.1                                  # unit correlation, std 2
+    lag = int(L)                                                          # correlation e^-1 at one length
+    r = np.mean(E[:-lag] * E[lag:]) / 4.0
+    assert abs(r - np.exp(-1.0)) < 0.06
+
+
+def test_log_ensemble_median_and_mean():
+    state = np.array([1.0, 5.0, 2.0])
+    s = GaussianSampler.from_std([0.5, 0.0, 0.2])
+    med = generate_ensemble(state, 4, sampler=s, transform='log', rng=7)
+    assert np.allclose(np.log(med), np.log(state)[:, None] + s.sample(4, rng=7))
+    assert np.array_equal(med[1], np.full(4, 5.0))                        # zero variance: exact value kept
+    mean = generate_ensemble(state, 4, sampler=s, transform='log', log_center='mean', rng=7)
+    assert np.allclose(mean, med * np.exp(-s.variance / 2)[:, None])
+    add = generate_ensemble(state, 4, sampler=s, rng=7)
+    assert np.allclose(add, state[:, None] + s.sample(4, rng=7))
+
+
+def test_log_ensemble_moments():
+    """Large ensemble: median contract has E[log x] = log c0, mean contract has E[x] = c0."""
+    c0, sd, M = np.array([2.0, 0.5]), np.array([0.4, 0.8]), 200_000
+    s = GaussianSampler.from_std(sd)
+    med = generate_ensemble(c0, M, sampler=s, transform='log', rng=11)
+    assert np.all(np.abs(np.log(med).mean(axis=1) - np.log(c0)) < 6 * sd / np.sqrt(M))
+    mean = generate_ensemble(c0, M, sampler=s, transform='log', log_center='mean', rng=12)
+    se = c0 * np.sqrt(np.expm1(sd ** 2) / M)                               # standard error of the mean
+    assert np.all(np.abs(mean.mean(axis=1) - c0) < 6 * se)
+
+
+@pytest.mark.parametrize('kwargs, message', [
+    ({'state': [1.0, -1.0], 'transform': 'log'}, 'positive'),
+    ({'state': [1.0, 2.0, 3.0]}, 'components'),
+    ({'state': [1.0, 2.0], 'transform': 'sqrt'}, 'transform'),
+    ({'state': [1.0, 2.0], 'transform': 'log', 'log_center': 'mode'}, 'log_center'),
+])
+def test_generate_ensemble_rejects_inconsistent_calls(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        generate_ensemble(n_members=3, sampler=GaussianSampler.from_std([0.1, 0.1]), **kwargs)
+
+
+def test_ar1_step_limits():
+    prev, new = np.array([1.0, -2.0]), np.array([0.5, 0.5])
+    assert np.array_equal(ar1_step(prev, new, dt=0.3, tau=np.inf), prev)
+    assert np.array_equal(ar1_step(prev, new, dt=0.3, tau=0.0), new)
+    a = np.exp(-0.3 / 2.0)
+    assert np.allclose(ar1_step(prev, new, dt=0.3, tau=2.0), a * prev + np.sqrt(1 - a ** 2) * new)
+    assert np.allclose(ar1_step(prev, new, dt=1e-12, tau=1.0), prev + np.sqrt(2e-12) * new)   # small dt/tau
+
+
+def test_trajectory_time_covariance():
+    """cov(e(t_i), e(t_j)) = exp(-|t_i - t_j| / tau) B on non-uniform times."""
+    times, tau, M = np.array([0.0, 0.1, 0.5, 1.6]), 0.7, 100_000
+    B = np.array([[1.0, 0.6], [0.6, 2.0]])
+    X = generate_trajectory(np.zeros((4, 2)), times, M, sampler=GaussianSampler.from_covariance(B), tau=tau, rng=13)
+    assert X.shape == (4, 2, M)
+    for i in range(4):
+        for j in range(4):
+            target = np.exp(-abs(times[i] - times[j]) / tau) * B
+            emp = X[i] @ X[j].T / M
+            assert np.abs(emp - target).max() < 6 * np.sqrt(8.0 / M)         # SE^2 <= (B_ii B_jj + B_ij^2) / M
+
+
+def test_trajectory_limits_and_log_mode():
+    s = GaussianSampler.from_std([0.3, 0.1])
+    states = np.array([[1.0, 2.0], [1.5, 2.5], [2.0, 3.0]])
+    const = generate_trajectory(states, [0.0, 1.0, 2.0], 5, sampler=s, tau=np.inf, transform='log', rng=2)
+    assert np.allclose(np.log(const) - np.log(states)[:, :, None], np.log(const[0]) - np.log(states[0])[:, None])
+    white = generate_trajectory(states, [0.0, 1.0, 2.0], 5, sampler=s, tau=0.0, rng=2)
+    first = generate_ensemble(states[0], 5, sampler=s, rng=2)
+    assert np.allclose(white[0], first) and not np.allclose(white[1] - states[1][:, None], first - states[0][:, None])

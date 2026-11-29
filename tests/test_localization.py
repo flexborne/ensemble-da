@@ -52,3 +52,22 @@ def test_invalid_settings_are_rejected(kwargs):
 def test_components_required_without_coordinates():
     with pytest.raises(ValueError, match='components'):
         Localization(time_radius=1.0).matrix()
+
+
+def test_block_is_a_slice_of_the_full_matrix():
+    rng = np.random.default_rng(2)
+    loc = Localization(horizontal=rng.uniform(0, 5, (6, 2)), vertical=rng.uniform(0, 3, 6), horizontal_radius=2.0,
+                       vertical_radius=1.5, time_radius=0.7, decoupled=np.array([0, 1, 0, 0, 0, 1], dtype=bool))
+    comps, times = np.tile(np.arange(6), 3), np.repeat([0.0, 0.5, 1.2], 6)
+    full = loc.matrix(comps, times)
+    rows, cols = np.arange(6, 18), np.array([12, 13, 17, 3])           # rectangular, across times
+    assert np.array_equal(loc.block(comps[rows], comps[cols], times[rows], times[cols]), full[np.ix_(rows, cols)])
+    assert np.array_equal(loc.block(comps, comps), loc.matrix(comps))  # no times: no time factor
+
+
+def test_decoupled_component_keeps_repeated_observations_at_one_time():
+    loc = Localization(horizontal=np.arange(3.0)[:, None], horizontal_radius=1.0,
+                       decoupled=np.array([0, 1, 0], dtype=bool))
+    rho = loc.block([1, 1, 2], [1, 1, 2], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+    assert np.array_equal(rho[:2, :2], np.ones((2, 2))) and np.array_equal(rho[:2, 2], [0.0, 0.0])
+    assert loc.block([1], [1], [0.0], [0.5])[0, 0] == 0.0               # the same component at another time

@@ -93,23 +93,55 @@ result.diagnostics     # {'innovation_rms': ..., 'residual_rms': ..., ...}
 ## Послідовний цикл із зовнішньою моделлю
 
 ```python
-from ensemble_da import Observations, run_cycle
+from ensemble_da import Observations, run_sequential
 
 def forecast(ensemble, t_from, t_to):          # ваша модель: просуває кожного члена ансамблю
     ...
     return ensemble_at_t_to
 
 observations = {t: Observations(values, indices, R) for t, values in ...}
-out = run_cycle(forecast, initial_ensemble, times, observations,
-                mode='smoother', window=0.25, localization=Localization(...), rng=1)
-out.analyses[t], out.forecasts[t], out.steps
+out = run_sequential(forecast, initial_ensemble, times, observations,
+                     lag=0.25, localization=Localization(...), rng=1)
+out.forecasts[t], out.filtered[t], out.smoothed[t], out.diagnostics[t]
 ```
 
-Режими: `noda` (лише прогноз), `filter` (аналіз кожного моменту за його спостереженнями),
-`smoother` (аналіз кожного моменту за спостереженнями в межах ± `window`). Аналізуються всі моменти,
-крім останнього; кожен аналіз задає початковий стан прогнозу до наступного моменту, а згладжувач
-прогнозує далі — до кінця наступного вікна, щоб майбутні стани вікна існували. `plan_cycle`
+`run_sequential` — послідовний фільтр (`lag=0`) і згладжувач із фіксованим запізненням (`lag > 0`,
+`inf` — усе минуле). Кожна група спостережень асимілюється один раз, у свій момент: вона оновлює
+поточний стан і всі попередні стани в межах `lag` одним набором збурених спостережень і одним
+розкладом Холецького. Прогноз завжди стартує з відфільтрованого стану, тому `forecasts` — справжні
+прогнози, а `smoothed` — ретроспективні оцінки. Без спостережень (`{}`) — вільний прогін.
+
+`run_cycle` зберігає схему симетричних вікон: режими `noda`, `filter` і `smoother` (кожен момент
+аналізується за спостереженнями в межах ± `window`, наступний прогноз стартує з цього аналізу).
+Перекривні вікна використовують спостереження повторно, а прогноз після віконного аналізу вже бачив
+спостереження моменту, до якого він доходить; аналізуються всі моменти, крім останнього. `plan_cycle`
 повертає план без виконання.
+
+## Ансамбль з одного прогнозу
+
+Для моделі, що не формує ансамбль, пакет будує його за явно заданою моделлю похибок; статистику
+похибок з одного прогнозу він не виводить.
+
+```python
+from ensemble_da import GaussianSampler, generate_ensemble, generate_trajectory
+
+sampler = GaussianSampler.from_grid((ny, nx), std=0.35, spacing=(dy, dx), correlation_length=(5e3, 5e3))
+Xf = generate_ensemble(forecast_state, 50, sampler=sampler, transform='log', rng=42)       # (n, 50)
+X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, transform='log', rng=42)
+```
+
+- **Генератори** будують $E = A\,\Xi$, $\Xi \sim N(0, I)$, з коваріацією $A A^\top$: `from_std`
+  (незалежні похибки), `from_covariance` (будь-яка симетрична додатно напіввизначена матриця),
+  `from_factor` (низькорангові чи багатовимірні моделі), `from_coordinates` і `from_grid` (гауссова
+  кореляція $\exp(-\sum_a (d_a/L_a)^2)$; на регулярній сітці — точно, циркулянтним вкладенням,
+  з можливими періодичними осями). Нічого не підганяється під вибірку.
+- **Логнормальні стани**: `transform='log'` дає $x_m = c\,e^{e_m}$, де $c$ — медіана, або
+  $c\,e^{e_m - \sigma^2/2}$, де $c$ — середнє (`log_center='mean'`); коваріація задається для $\log x$.
+- **Кілька дат**: `generate_trajectory` робить збурення процесом AR(1),
+  $\mathrm{cov}(e(t_i), e(t_j)) = e^{-|t_i - t_j|/\tau} B$; `ar1_step` — точний перехід для похибок
+  моделі чи параметрів у розширеному стані прогнозу.
+- Ансамблі навколо фіксованих полів описують апріорну модель похибок, а не динаміку моделі. Довжини
+  кореляції моделі похибок і радіуси локалізації задаються незалежно.
 
 ## Командний рядок
 
@@ -157,7 +189,8 @@ python benchmarks/benchmark_analysis.py        # заміри часу; див. 
 | `covariance.py` | `estimate_covariance`, `Localization`, `great_circle_distance` |
 | `observations.py` | `observation_covariance`, `perturbed_observations`, `Observations` |
 | `state.py` | `build_window_state` — скорочений багаточасовий стан вікна згладжувача |
-| `cycle.py` | `plan_cycle`, `run_cycle` — послідовний цикл із переданою функцією прогнозу |
+| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — послідовні цикли з переданою функцією прогнозу |
+| `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
 | `reference.py` | `reference_analysis` — незалежний розв'язувач у просторі стану для верифікації |
 | `cli.py` | `ensemble-da assimilate` |
 

@@ -67,23 +67,29 @@ class Localization:
             if n is None:
                 raise ValueError('pass components: no per-component coordinates to infer n from')
             components = np.arange(n)
-        comp = np.asarray(components, dtype=int)
-        k = comp.size
-        exponent = np.zeros((k, k))
+        return self.block(components, components, times, times)
+
+    def block(self, rows, cols, row_times=None, col_times=None) -> np.ndarray:
+        """Localization factors between (component, time) rows and columns, (len(rows), len(cols));
+        the time factor applies when both time arrays are given. matrix() is the square case."""
+        r, c = np.asarray(rows, dtype=int), np.asarray(cols, dtype=int)
+        exponent = np.zeros((r.size, c.size))
         if self.horizontal is not None and self.horizontal_radius:
-            pos = np.asarray(self.horizontal, dtype=float)[comp].reshape(k, -1)
-            dist = great_circle_distance(pos, pos) if self.metric == 'great_circle' else cdist(pos, pos)
+            pos = np.asarray(self.horizontal, dtype=float)
+            a, b = pos[r].reshape(r.size, -1), pos[c].reshape(c.size, -1)
+            dist = great_circle_distance(a, b) if self.metric == 'great_circle' else cdist(a, b)
             exponent += dist / self.horizontal_radius
         if self.vertical is not None and self.vertical_radius:
-            z = np.asarray(self.vertical, dtype=float)[comp]
-            exponent += np.abs(z[:, None] - z[None, :]) / self.vertical_radius
-        if times is not None and self.time_radius:
-            t = np.asarray(times, dtype=float)
-            exponent += np.abs(t[:, None] - t[None, :]) / self.time_radius
+            z = np.asarray(self.vertical, dtype=float)
+            exponent += np.abs(z[r][:, None] - z[c][None, :]) / self.vertical_radius
+        timed = row_times is not None and col_times is not None
+        if timed:
+            dt = np.abs(np.asarray(row_times, dtype=float)[:, None] - np.asarray(col_times, dtype=float)[None, :])
+            if self.time_radius:
+                exponent += dt / self.time_radius
         rho = np.exp(-exponent)
-        if self.decoupled is not None:
-            idx = np.flatnonzero(np.asarray(self.decoupled, dtype=bool)[comp])
-            rho[idx, :] = 0.0
-            rho[:, idx] = 0.0
-            rho[idx, idx] = 1.0
+        if self.decoupled is not None:             # keep only the same component at the same time
+            dec = np.asarray(self.decoupled, dtype=bool)
+            same = (r[:, None] == c[None, :]) & ((dt == 0) if timed else True)
+            rho[(dec[r][:, None] | dec[c][None, :]) & ~same] = 0.0
         return rho

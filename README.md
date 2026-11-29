@@ -93,22 +93,55 @@ result.diagnostics     # {'innovation_rms': ..., 'residual_rms': ..., ...}
 ## Sequential cycle with an external model
 
 ```python
-from ensemble_da import Observations, run_cycle
+from ensemble_da import Observations, run_sequential
 
 def forecast(ensemble, t_from, t_to):          # your model: advance every member
     ...
     return ensemble_at_t_to
 
 observations = {t: Observations(values, indices, R) for t, values in ...}
-out = run_cycle(forecast, initial_ensemble, times, observations,
-                mode='smoother', window=0.25, localization=Localization(...), rng=1)
-out.analyses[t], out.forecasts[t], out.steps
+out = run_sequential(forecast, initial_ensemble, times, observations,
+                     lag=0.25, localization=Localization(...), rng=1)
+out.forecasts[t], out.filtered[t], out.smoothed[t], out.diagnostics[t]
 ```
 
-Modes: `noda` (forecast only), `filter` (analyse each time with its own observations), `smoother`
-(analyse each time with the observations within ± `window`). Every time but the last is analysed;
-each analysis seeds the forecast to the next time, and the smoother keeps forecasting ahead to the
-end of the next window so its future states exist. `plan_cycle` returns the plan without running it.
+`run_sequential` is the sequential filter (`lag=0`) and fixed-lag smoother (`lag > 0`, `inf` for
+the whole past). Each observation group is assimilated once, at its time: it updates the current
+state and every earlier state within `lag`, with one set of perturbed observations and one
+Cholesky factorization. Forecasts always start from the filtered state, so `forecasts` are true
+forecasts; `smoothed` states are retrospective estimates. No observations (`{}`) gives a free run.
+
+`run_cycle` keeps the symmetric-window scheme: modes `noda`, `filter` and `smoother` (each time
+analysed with the observations within ± `window`, the next forecast seeded from that analysis).
+Overlapping windows reuse observations, and a forecast after a window analysis has already seen
+the observations of the time it reaches; every time but the last is analysed. `plan_cycle` returns
+its plan without running it.
+
+## Ensemble from one forecast
+
+For a model that cannot produce an ensemble, the package builds one from an explicitly stated error
+model; it never infers the error statistics from a single forecast.
+
+```python
+from ensemble_da import GaussianSampler, generate_ensemble, generate_trajectory
+
+sampler = GaussianSampler.from_grid((ny, nx), std=0.35, spacing=(dy, dx), correlation_length=(5e3, 5e3))
+Xf = generate_ensemble(forecast_state, 50, sampler=sampler, transform='log', rng=42)       # (n, 50)
+X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, transform='log', rng=42)
+```
+
+- **Samplers** draw $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance $A A^\top$: `from_std`
+  (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
+  (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
+  $\exp(-\sum_a (d_a/L_a)^2)$; on a regular grid sampled exactly by circulant embedding, periodic
+  axes allowed). Nothing is fitted to the sample afterwards.
+- **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
+  $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
+- **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,
+  $\mathrm{cov}(e(t_i), e(t_j)) = e^{-|t_i - t_j|/\tau} B$; `ar1_step` is the exact transition for
+  model errors or parameters carried in an augmented state of the forecast.
+- Ensembles generated around fixed fields describe a prior error model, not model dynamics. Correlation
+  lengths of the error model and localization radii are independent settings.
 
 ## Command line
 
@@ -156,7 +189,8 @@ python benchmarks/benchmark_analysis.py        # timing; see benchmarks/README.m
 | `covariance.py` | `estimate_covariance`, `Localization`, `great_circle_distance` |
 | `observations.py` | `observation_covariance`, `perturbed_observations`, `Observations` |
 | `state.py` | `build_window_state` — reduced multi-time state of a smoother window |
-| `cycle.py` | `plan_cycle`, `run_cycle` — sequential cycle with an injected forecast function |
+| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — sequential cycles with an injected forecast function |
+| `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
 | `reference.py` | `reference_analysis` — independent state-space solver for verification |
 | `cli.py` | `ensemble-da assimilate` |
 

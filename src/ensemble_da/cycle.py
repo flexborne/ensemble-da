@@ -1,19 +1,21 @@
-"""Model-independent sequential assimilation-forecast cycle: noda, filter and smoother.
+"""Model-independent sequential assimilation-forecast cycles.
 
-The forecast model stays outside the package. The cycle receives a callable
-    forecast(ensemble, t_from, t_to) -> ensemble
-and decides when to analyse, which window of times each analysis uses and which state seeds each
-forecast. A one-time window is the filter; a smoother window holds the neighbouring times within
-+/- `window` of the analysis time.
+The forecast model stays outside the package; a cycle receives a callable
+    forecast(ensemble, t_from, t_to) -> ensemble.
+run_sequential: the sequential filter and fixed-lag smoother, every observation group used once.
+run_cycle: symmetric +/- window analyses (noda, filter, smoother); overlapping windows reuse
+observations and the next forecast starts from the windowed analysis.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 import numpy as np
 
-from .assimilate import assimilate_window
-from .observations import Observations
+from .analysis import solve_innovation
+from .assimilate import TRANSFORMS, _diagnostics, _log, assimilate_window
+from .observations import Observations, perturbed_observations
 
 MODES = ('noda', 'filter', 'smoother')
 
@@ -34,10 +36,25 @@ class CycleResult:
     forecasts: dict = field(default_factory=dict)   # time -> latest forecast (times[0]: initial ensemble)
 
 
+def _time_tolerance(times) -> float:
+    """Rounding allowance for comparing time differences with a window or lag (large times too)."""
+    return 1e-9 + 16 * np.spacing(np.abs(np.asarray(times, dtype=float)).max())
+
+
+def _check_times(times, observations, minimum) -> list:
+    times = [float(t) for t in times]
+    if len(times) < minimum or not np.all(np.isfinite(times)) or any(b <= a for a, b in pairwise(times)):
+        raise ValueError(f'times must be at least {minimum} finite, strictly increasing value(s)')
+    unknown = set(observations) - set(times)
+    if unknown:
+        raise ValueError(f'observations given at times outside the cycle: {sorted(unknown)}')
+    return times
+
+
 def derive_windows(times, window):
     """0-based inclusive (first, last) indices of the times lying within +/- window of each time."""
     t = np.asarray(times, dtype=float)
-    tol = 1e-9 + 16 * np.spacing(np.abs(t).max())     # holds for large time values too
+    tol = _time_tolerance(t)
     first = [int(np.flatnonzero(t >= ti - window - tol)[0]) for ti in t]
     last = [int(np.flatnonzero(t <= ti + window + tol)[-1]) for ti in t]
     return first, last
@@ -83,12 +100,7 @@ def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter',
     rng              : Generator or seed; one generator serves the whole cycle.
     Every time but the last is analysed (filter/smoother); the last is forecast-only.
     """
-    times = [float(t) for t in times]
-    if len(times) < 2 or not np.all(np.isfinite(times)) or any(b <= a for a, b in zip(times, times[1:])):
-        raise ValueError('times must be at least two finite, strictly increasing values')
-    unknown = set(observations) - set(times)
-    if unknown:
-        raise ValueError(f'observations given at times outside the cycle: {sorted(unknown)}')
+    times = _check_times(times, observations, minimum=2)
     plan = plan_cycle(mode, times, window)
     rng = np.random.default_rng(rng)
     states = {times[0]: np.array(initial_ensemble, dtype=float)}   # stored states are always copies
@@ -109,3 +121,72 @@ def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter',
             states[step.time] = out
             records.append({'step': 'forecast', 'time': step.time, 'source': step.source, 'restart': step.restart})
     return CycleResult(steps=records, analyses=analyses, forecasts=states)
+
+
+@dataclass
+class SequentialResult:
+    forecasts: dict = field(default_factory=dict)     # time -> forecast ensemble (times[0]: the initial one)
+    filtered: dict = field(default_factory=dict)      # time -> analysis with the observations up to that time
+    smoothed: dict = field(default_factory=dict)      # time -> analysis with the observations up to time + lag
+    diagnostics: dict = field(default_factory=dict)   # time -> diagnostics of the filter analysis at that time
+
+
+def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, localization=None,
+                   transform='none', rng=None) -> SequentialResult:
+    """Sequential ensemble Kalman filter (lag = 0) and fixed-lag smoother (lag > 0; inf: the whole past).
+
+    Each observation group is assimilated once, at its time (Evensen & van Leeuwen 2000): with one set
+    of perturbed observations y + N(0, R) and one Cholesky factorization it updates the current state
+    and every earlier state within `lag` of it,
+        X_i += (rho_i * C(X_i, H X_k)) (C(H X_k, H X_k) * rho_k + R)^-1 (Y - H X_k),
+    C being ensemble covariances and rho the localization at the states' times. Each forecast starts
+    from the filtered state; smoothed states are retrospective estimates and never seed a forecast.
+    Every time is analysed, the first and the last included; one forecast per interval.
+
+    forecast     : callable(ensemble (n, M), t_from, t_to) -> ensemble (n, M).
+    observations : {time: Observations}; a time without an entry has no observations. Errors at
+                   different times are independent.
+    localization : optional Localization; time_radius localizes the smoother's cross-time covariances.
+    transform    : 'none', or 'log' for a positive state analysed as log-normal (encode mixed states
+                   yourself and use 'none').
+    """
+    if transform not in TRANSFORMS:
+        raise ValueError(f'transform must be one of {TRANSFORMS} (got {transform!r})')
+    times = _check_times(times, observations, minimum=1)
+    to_space, from_space = (_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
+    reach = lag + _time_tolerance(times)
+    rng = np.random.default_rng(rng)
+    result = SequentialResult()
+    buffer = {}                                       # time -> analysis-space state still within lag
+    X = np.array(initial_ensemble, dtype=float)
+    for k, t in enumerate(times):
+        if k:
+            X = np.array(forecast(result.filtered[times[k - 1]].copy(), times[k - 1], t), dtype=float)
+            if X.shape != result.forecasts[times[0]].shape:
+                raise ValueError(f'forecast returned shape {X.shape}, expected {result.forecasts[times[0]].shape}')
+        result.forecasts[t] = X
+        for s in [s for s in buffer if t - s > reach]:
+            result.smoothed[s] = from_space(buffer.pop(s))
+        buffer[t] = Zf = to_space(X)
+        obs = observations.get(t)
+        if obs is not None and obs.values.size:
+            idx, z, R = obs.indices, (_log(obs.values) if transform == 'log' else obs.values), obs.covariance
+            D = (Zf - Zf.mean(axis=1, keepdims=True))[idx]
+            C_now = _cross_covariance(Zf, t, D, idx, t, localization)
+            U = solve_innovation(C_now[idx] + R, perturbed_observations(z, R, Zf.shape[1], rng) - Zf[idx])
+            buffer = {s: Z + (C_now if s == t else _cross_covariance(Z, s, D, idx, t, localization)) @ U
+                      for s, Z in buffer.items()}
+            result.diagnostics[t] = _diagnostics(Zf, buffer[t], z, idx)
+        result.filtered[t] = from_space(buffer[t])
+    result.smoothed.update({s: from_space(Z) for s, Z in buffer.items()})
+    return result
+
+
+def _cross_covariance(Z, time, D, obs_indices, obs_time, localization) -> np.ndarray:
+    """Localized ensemble covariance (n, p) between a state Z (n, M) at `time` and the observed
+    forecast anomalies D (p, M) at `obs_time`."""
+    C = (Z - Z.mean(axis=1, keepdims=True)) @ D.T / (D.shape[1] - 1)
+    if localization is None:
+        return C
+    n = Z.shape[0]
+    return C * localization.block(np.arange(n), obs_indices, np.full(n, time), np.full(len(obs_indices), obs_time))
