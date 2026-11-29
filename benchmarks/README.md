@@ -23,7 +23,7 @@ least squares in state space, with B = S Sᵀ from an eigendecomposition and SVD
   the script exits with code 1 if the worst relative increment error exceeds `--tol` (1e-9).
 - **Smoother grid** (gated), `assimilate_window`: n ∈ {80, 160, 320}, K ∈ {2, 3} window times,
   p = 0.1 n per time, the same M, localization, R and seeds — 288 cases. The reference solves the
-  full multi-time state of all K times (K n rows), so the check covers the reduced window state, the
+  full multi-time state of all K times (K n rows), so the check covers the observation-space window analysis, the
   temporal localization and the block-diagonal R as well as the solver.
 - **Conditioning slice** (reported): unlocalized B with R = r I, r = 1e-2 … 1e-12. The relative
   error of the observation-space solution grows like machine epsilon × cond(H B Hᵀ + R).
@@ -50,7 +50,8 @@ Stages timed separately: covariance estimation, localization (factors and Schur 
 (per solver), and full analysis (covariance + localization + solve, per solver). Configurations
 (n, p, M): (80, 8, 24), (160, 16, 24), (160, 32, 24), (320, 32, 24), (640, 64, 24), and an
 ensemble-size sweep (320, 32, M) with M ∈ {12, 48, 96}; smoother windows (n, p per time, M, K):
-(320, 32, 24, 2), (320, 32, 24, 3), (640, 64, 24, 3), timed on their reduced window state.
+(320, 32, 24, 2), (320, 32, 24, 3), (640, 64, 24, 3), with the solvers timed on their reduced window state
+(`build_window_state`; a solver comparison — `assimilate_window` forms only the observation-space blocks).
 
 Protocol: BLAS threads fixed through environment variables before NumPy is imported (default 1);
 3 warm-up calls per stage; 30 samples per stage, interleaved across stages so drift affects all

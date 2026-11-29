@@ -15,7 +15,7 @@ import numpy as np
 
 from .analysis import diagnostics, solve_innovation
 from .assimilate import assimilate_window
-from .covariance import anomalies, cross_covariance
+from .covariance import anomalies, check_localization, cross_covariance
 from .observations import Observations, check_indices, perturbed_observations
 from .transform import check_transform, to_space
 
@@ -134,7 +134,7 @@ class SequentialResult:
     forecasts: dict = field(default_factory=dict)     # time -> forecast ensemble (times[0]: the initial one)
     filtered: dict = field(default_factory=dict)      # time -> analysis with the observations up to that time
     smoothed: dict = field(default_factory=dict)      # time -> analysis with the observations up to time + lag
-    diagnostics: dict = field(default_factory=dict)   # time -> diagnostics of the filter analysis at that time
+    diagnostics: dict = field(default_factory=dict)   # time with observations -> diagnostics of its filter analysis
 
 
 def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, localization=None,
@@ -162,8 +162,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     if not lag >= 0:                                  # NaN would never drop a state: a silent full smoother
         raise ValueError(f'lag must be >= 0 (got {lag})')
     times = _check_times(times, observations, minimum=1)
-    if np.shape(initial_ensemble)[1] < 2 and any(o.values.size for o in observations.values()):
-        raise ValueError('the analysis needs at least 2 members (a sample covariance)')
+    check_localization(localization, np.shape(initial_ensemble)[0])
     from_space = np.exp if transform == 'log' else np.copy     # stored results never share memory
     rng = np.random.default_rng(rng)
     result = SequentialResult()

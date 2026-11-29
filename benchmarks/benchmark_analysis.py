@@ -7,8 +7,9 @@ Three solvers on identical, seeded inputs:
 The state-space solvers are re-implementations of those formulations, not measurements of any
 other program. state_cholesky is the fair baseline; state_lstsq is the verification reference.
 
-Configurations: filter steps (one time, state size n) and smoother windows (K times; the reduced
-window state of N = n + earlier observed components, temporal localization). Stages timed
+Configurations: filter steps (one time, state size n) and smoother windows (K times; the solvers on the
+reduced window state of N = n + earlier observed components from build_window_state, temporal
+localization). Stages timed
 separately: covariance estimation, localization (factors + Schur product), solve (per solver), full
 analysis (covariance + localization + solve, per solver).
 

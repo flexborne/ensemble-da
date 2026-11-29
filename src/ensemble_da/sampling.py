@@ -71,10 +71,7 @@ def _covariance_factor(covariance) -> np.ndarray:
     correlation D^-1 B D^-1, D = sqrt(diag B), is factorized and A = D V sqrt(w): the checks then do not
     depend on the units of the components."""
     B = check_symmetric(covariance)
-    var = np.diag(B)
-    if np.any(var < 0):
-        raise ValueError('covariance has a negative variance')
-    s = np.sqrt(var)
+    s = np.sqrt(np.diag(B))
     if np.any(B[s == 0] != 0):
         raise ValueError('covariance is not positive semi-definite (a zero variance with non-zero covariances)')
     inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0)
@@ -163,7 +160,7 @@ class GaussianSampler:
     def __init__(self, apply, noise_size, variance):
         self._apply = apply                  # white noise (m, noise_size) -> perturbations (n, m)
         self._noise_size = noise_size
-        self._variance = np.array(variance, dtype=float)
+        self._variance = np.asarray(variance, dtype=float)
         self._variance.flags.writeable = False
 
     @property
@@ -223,6 +220,8 @@ class GaussianSampler:
         axes = list(zip(shape, *(np.broadcast_to(v, (d,)) for v in (spacing, correlation_length, periodic))))
         if not all(np.isfinite(h) and np.isfinite(L) and h > 0 and L > 0 for _, h, L, _ in axes):
             raise ValueError('spacing and correlation_length must be finite and positive')
+        if np.ndim(std) > 1 and np.shape(std) != shape:      # values would land on other grid points
+            raise ValueError(f'std of shape {np.shape(std)} for a grid of shape {shape}')
         sizes, operators = zip(*(_axis_operator(a, d, *axis) for a, axis in enumerate(axes, start=1)))
         s = _std(std, n)
 
@@ -281,7 +280,7 @@ def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
 
 def generate_trajectory(states, times, n_members, *, sampler, tau, transform='none', log_center='median',
                         rng=None) -> np.ndarray:
-    """Ensembles (T, n, M) around deterministic states (T, n) at increasing times (T,).
+    """Ensembles (T, n, M) around deterministic states (T, n) at non-decreasing times (T,).
 
     The perturbations of each member form an AR(1) process in time: cov(e(t_i), e(t_j)) =
     exp(-|t_i - t_j| / tau) B with B the sampler covariance, so the dates share one consistent
@@ -289,17 +288,14 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     perturbed as in `generate_ensemble`.
     """
     states, times = np.asarray(states, dtype=float), np.asarray(times, dtype=float)
-    steps = np.diff(times)
     if states.shape[0] != times.size:               # extra states would be ignored silently
         raise ValueError(f'{states.shape[0]} states for {times.size} times')
-    if not (tau >= 0 and np.all(np.isfinite(times)) and np.all(steps > 0)):
-        raise ValueError('tau must be non-negative and the times finite and strictly increasing')
     make = _ensemble_maker(states, sampler.variance, transform, log_center)
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))
     E = sampler.sample(n_members, rng=rng)
     out[0] = make(0, E)
-    for k, dt in enumerate(steps, start=1):
+    for k, dt in enumerate(np.diff(times), start=1):
         E = ar1_step(E, sampler.sample(n_members, rng=rng), dt=dt, tau=tau)
         out[k] = make(k, E)
     return out

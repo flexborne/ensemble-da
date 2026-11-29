@@ -117,8 +117,9 @@ def run(seed=1, *, localization_radius=None, **setup_kwargs) -> dict:
               'obs_x': model.x[last.indices].tolist(), 'obs': np.exp(last.values).tolist()}
     spread = {name: spread_ratio(states, truths) for name, states in estimates.items() if name != 'free run'}
     return {'seed': seed, 'errors': errors, 'spread_ratio': spread, 'fields': fields,
-            'setup': {'n_cells': N_CELLS, 'n_members': N_MEMBERS, 'log_std': LOG_STD, 'correlation_length': CORR_LENGTH,
-                      'velocity_error_std': Q_STD, 'tau': TAU, 'obs_log_std': OBS_LOG_STD, 'lag': LAG,
+            'setup': {'n_cells': N_CELLS, 'n_members': N_MEMBERS, 'tau_true': TAU, 'tau_model': TAU, 'q_std': Q_STD,
+                      **setup_kwargs, 'localization_radius': localization_radius, 'log_std': LOG_STD,
+                      'correlation_length': CORR_LENGTH, 'obs_log_std': OBS_LOG_STD, 'lag': LAG,
                       'times': TIMES.tolist(), 'scored_times': SCORED}}
 
 

@@ -76,6 +76,7 @@ def test_diagnostics_show_the_analysis_fits_the_observations_better(problem):
     lambda a: {**a, 'observations': a['observations'][:1], 'observation_covariance': [[0.01]],
                'observation_operator': np.eye(30)[a['observation_operator']]},  # 10 matrix rows, 1 value
     lambda a: {**a, 'transform': 'sqrt'},
+    lambda a: {**a, 'localization': Localization(horizontal=np.zeros((31, 1)), horizontal_radius=1.0)},  # 31 != n
 ])
 def test_inputs_that_would_give_silently_wrong_results_are_rejected(problem, change):
     Xf, y, H, R, _ = problem

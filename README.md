@@ -51,8 +51,8 @@ $$X^a = X^f + B H^\top (H B H^\top + R)^{-1} (Y - H X^f).$$
   every window observation: their cross-covariance and covariance (from the ensemble, with
   temporal localization) give exactly the analysis of the full multi-time state, which is never
   formed (`build_window_state` builds the equivalent reduced state for other uses). Windows take
-  observed component indices (a selection operator). In a sequential smoother, overlapping windows use each
-  observation in several analyses, while background and observation errors are treated as
+  observed component indices (a selection operator). In the window cycle (`run_cycle`, mode `smoother`),
+  overlapping windows use each observation in several analyses, while background and observation errors are treated as
   independent.
 
 ## Inputs and outputs
@@ -209,7 +209,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
   package. The earlier symmetric-window experiment is commit `123e762`.
 - **Independent reference** ([benchmarks/verify_reference.py](benchmarks/verify_reference.py)):
   the production solver against state-space weighted least squares on 384 filter problems and 288
-  smoother windows (the reduced window state against the full multi-time state), including
+  smoother windows (the observation-space window analysis against the full multi-time state), including
   rank-deficient ensemble covariances (fails above a tolerance), plus a conditioning slice.
 - **Benchmarks** ([benchmarks/benchmark_analysis.py](benchmarks/benchmark_analysis.py)): stage
   timings of the observation-space solver against two state-space solvers of the same problem
@@ -239,6 +239,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
 | `state.py` | `build_window_state` — reduced multi-time state of a smoother window |
 | `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — sequential cycles with an injected forecast function |
 | `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
+| `transform.py` | `to_space`, `to_log` — the analysis space: the state as given or its log |
 | `reference.py` | `reference_analysis` — independent state-space solver for verification |
 | `cli.py` | `ensemble-da assimilate`, `assimilate-window`, `sample`, `sample-trajectory` |
 

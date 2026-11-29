@@ -57,7 +57,7 @@ def _rms(v) -> float:
     return float(np.sqrt(np.mean(v ** 2))) if v.size else float('nan')
 
 
-def spread(Z) -> float:
+def _spread(Z) -> float:
     return float(np.sqrt(np.mean(Z.var(axis=1, ddof=1))))
 
 
@@ -67,5 +67,5 @@ def diagnostics(Zf, Za, innovation, residual) -> dict:
     return {
         'n_state': int(Zf.shape[0]), 'n_obs': int(innovation.size), 'n_members': int(Zf.shape[1]),
         'innovation_rms': _rms(innovation), 'residual_rms': _rms(residual),
-        'spread_forecast': spread(Zf), 'spread_analysis': spread(Za),
+        'spread_forecast': _spread(Zf), 'spread_analysis': _spread(Za),
     }

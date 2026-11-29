@@ -34,7 +34,6 @@ def test_observation_record_validates_shapes():
     assert Observations.empty().values.size == 0
 
 
-
 def test_index_and_covariance_contracts():
     from ensemble_da import analysis_update
     with pytest.raises(ValueError, match='integers'):

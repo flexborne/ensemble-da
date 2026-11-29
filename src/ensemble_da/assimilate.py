@@ -12,7 +12,7 @@ import numpy as np
 from scipy.linalg import block_diag
 
 from .analysis import analysis_update, apply_operator, diagnostics, solve_innovation
-from .covariance import Localization, anomalies, cross_covariance, estimate_covariance
+from .covariance import Localization, anomalies, check_localization, cross_covariance, estimate_covariance
 from .observations import check_indices, check_observation_covariance, check_operator, perturbed_observations
 from .transform import check_transform, to_space
 
@@ -50,6 +50,7 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
 
     z = to_space(y, transform)
     R = check_observation_covariance(observation_covariance, y.size)
+    check_localization(localization, Zf.shape[0])
     Y = _observation_ensemble(z, R, Xf.shape[1], perturb, rng)
     if H.ndim == 1:                                   # indices: the two covariance blocks only
         H = check_operator(H, Zf.shape[0], y.size)
@@ -90,8 +91,8 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
     check_transform(transform)
     observations, ensembles = list(observations), [np.asarray(e, dtype=float) for e in ensembles]
     K = len(ensembles)
-    if len(observations) != K or not K or (times is not None and len(times) != K):
-        raise ValueError('need one Observations record (and one time, if given) per ensemble, and at least one')
+    if len(observations) != K or (times is not None and len(times) != K):
+        raise ValueError('need one Observations record (and one time, if given) per ensemble')
     n, M = ensembles[-1].shape
     if any(e.shape != (n, M) for e in ensembles):
         raise ValueError('all window ensembles must have the same (n, M) shape')
@@ -103,8 +104,9 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
                                   diagnostics={**diagnostics(Zt, Zt, y, y), 'window_times': K})
     z = to_space(y, transform)
     R = block_diag(*[o.covariance for o in observations])
+    check_localization(localization, n)
     # forecast values of the observations (p, M); the other components of earlier times take no part
-    Yf = to_space(np.vstack([e[i] for e, i in zip(ensembles, idx, strict=True)]), transform)
+    Yf = to_space(np.vstack([e[i] for e, i in zip(ensembles, idx)]), transform)
     D = anomalies(Yf)
     C_xy, C_yy = cross_covariance(anomalies(Zt), D), cross_covariance(D, D)
     if localization is not None:                      # rows: the target time; columns: the observations
@@ -113,8 +115,8 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
         t = None if times is None else np.asarray(times, dtype=float)
         target_t, obs_t = (None, None) if t is None else (np.full(n, t[-1]), t[k])
         rows = np.arange(n)
-        C_xy *= localization._factors(rows, comp, target_t, obs_t, (rows[:, None] == comp) & (k == K - 1))
-        C_yy *= localization._factors(comp, comp, obs_t, obs_t, (comp[:, None] == comp) & (k[:, None] == k))
+        C_xy *= localization.block(rows, comp, target_t, obs_t, (rows[:, None] == comp) & (k == K - 1))
+        C_yy *= localization.block(comp, comp, obs_t, obs_t, (comp[:, None] == comp) & (k[:, None] == k))
     U = solve_innovation(C_yy + R, _observation_ensemble(z, R, M, perturb, rng) - Yf)
     Za = Zt + C_xy @ U
     analysis = np.exp(Za) if transform == 'log' else Za

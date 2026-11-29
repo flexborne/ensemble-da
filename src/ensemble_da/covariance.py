@@ -77,6 +77,8 @@ class Localization:
             r = getattr(self, name)
             if r is not None and not (np.isfinite(r) and r > 0):
                 raise ValueError(f'{name} must be a finite positive value (got {r})')
+        if len({len(a) for a in (self.horizontal, self.vertical, self.decoupled) if a is not None}) > 1:
+            raise ValueError('horizontal, vertical and decoupled need one entry per component each')
 
     def _size(self) -> int | None:
         for arr in (self.horizontal, self.vertical, self.decoupled):
@@ -93,15 +95,14 @@ class Localization:
                 raise ValueError('pass components: no per-component coordinates to infer n from')
             components = np.arange(n)
         comp = np.asarray(components, dtype=int)
-        return self._factors(comp, comp, times, times, np.eye(comp.size, dtype=bool))   # decoupled: diagonal only
+        return self.block(comp, comp, times, times, np.eye(comp.size, dtype=bool))   # decoupled: diagonal only
 
-    def block(self, rows, cols, row_times=None, col_times=None) -> np.ndarray:
-        """Localization factors between (component, time) rows and columns, (len(rows), len(cols));
-        the time factor applies when both time arrays are given. Decoupled components keep factor 1
-        only for the same component at the same time."""
-        return self._factors(np.asarray(rows, dtype=int), np.asarray(cols, dtype=int), row_times, col_times, None)
-
-    def _factors(self, r, c, row_times, col_times, same) -> np.ndarray:
+    def block(self, rows, cols, row_times=None, col_times=None, same=None) -> np.ndarray:
+        """Localization factors between (component, time) rows and columns, (len(rows), len(cols)); the time
+        factor applies when both time arrays are given. A decoupled component keeps factor 1 with the same
+        element and 0 with every other; `same` marks the same elements, by default the same component at
+        the same time."""
+        r, c = np.asarray(rows, dtype=int), np.asarray(cols, dtype=int)
         exponent = np.zeros((r.size, c.size))
         if self.horizontal is not None and self.horizontal_radius:
             pos = np.asarray(self.horizontal, dtype=float)
@@ -117,9 +118,18 @@ class Localization:
             if self.time_radius:
                 exponent += dt / self.time_radius
         rho = np.exp(-exponent)
-        if self.decoupled is not None:             # keep only the same component at the same time
+        if self.decoupled is not None:
             dec = np.asarray(self.decoupled, dtype=bool)
             if same is None:
                 same = (r[:, None] == c[None, :]) & ((dt == 0) if timed else True)
-            rho[(dec[r][:, None] | dec[c][None, :]) & ~same] = 0.0
+            pair = dec[r][:, None] | dec[c][None, :]
+            rho[pair] = same[pair]
         return rho
+
+
+def check_localization(localization, n) -> None:
+    """A Localization must have coordinates for exactly the n state components (rows 0..n-1 would read the
+    coordinates of another state silently)."""
+    size = localization._size() if isinstance(localization, Localization) else None
+    if size not in (None, n):
+        raise ValueError(f'the localization has coordinates for {size} components, the state has {n}')

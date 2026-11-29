@@ -151,7 +151,6 @@ def test_inconsistent_inputs_are_rejected(tmp_path, capsys):
     assert json.loads((tmp_path / 'r-1.json').read_text()) == json.loads((tmp_path / 'r1.json').read_text())
 
 
-
 def test_target_out_of_range_and_standard_json(tmp_path):
     case = {**_window_case(), 'offsets': [0, 1, 2]}
     np.savez(tmp_path / 'far.npz', target_index=2, **case)
@@ -160,7 +159,6 @@ def test_target_out_of_range_and_standard_json(tmp_path):
     assert _run('sample-trajectory', tmp_path / 'traj.npz', '-o', tmp_path / 't', '--members', 2, '--tau', 'inf') == 0
     text = (tmp_path / 't.json').read_text()
     assert json.loads(text)['tau'] == 'inf' and 'Infinity' not in text
-
 
 
 def test_fractional_target_and_bad_offsets_are_rejected(tmp_path):

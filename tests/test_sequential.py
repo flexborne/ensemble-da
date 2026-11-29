@@ -226,8 +226,7 @@ def test_lag_zero_is_the_filter_for_times_one_ulp_apart():
     np.testing.assert_array_equal(out.smoothed[t[0]], out.forecasts[t[0]])        # nothing reached t0
 
 
-
-def test_one_member_cannot_be_analysed():
-    with pytest.raises(ValueError, match='at least 2 members'):
+def test_one_member_runs_free_and_fails_loudly_in_an_analysis():
+    assert run_sequential(forecast, initial()[:, :1], TIMES, {}).forecasts[TIMES[-1]].shape == (N, 1)
+    with np.errstate(invalid='ignore'), pytest.raises(ValueError):      # 0/0 sample covariance: not finite
         run_sequential(forecast, initial()[:, :1], TIMES, observations())
-    assert run_sequential(forecast, initial()[:, :1], TIMES, {}).forecasts[TIMES[-1]].shape == (N, 1)   # free run

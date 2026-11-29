@@ -123,17 +123,13 @@ def _cmd_assimilate_window(args) -> int:
         values, indices, offsets = data['observations'], data['observation_indices'], data['offsets']
         blocks = data['covariance_blocks']
         sizes = np.diff(offsets)
-        if (not np.issubdtype(offsets.dtype, np.integer) or offsets.size != len(times) + 1 or offsets[0] != 0
-                or offsets[-1] != values.size or np.any(offsets[1:] < offsets[:-1])
-                or blocks.size != np.sum(sizes ** 2)):
-            raise ValueError('offsets must be T + 1 non-decreasing integers from 0 to p_total, '
-                             'covariance_blocks sum(p_k^2) values')
+        if offsets.size != len(times) + 1 or offsets[0] != 0 or offsets[-1] != values.size or np.any(sizes < 0):
+            raise ValueError('offsets must be T + 1 non-decreasing integers from 0 to p_total')
         if len(forecasts) != len(times):            # extra forecasts would be ignored silently
             raise ValueError(f'{len(forecasts)} forecasts for {len(times)} times')
         cut = offsets[1:-1]
         obs = [Observations(y, i, R.reshape(p, p)) for y, i, R, p in
-               zip(np.split(values, cut), np.split(indices, cut), np.split(blocks, np.cumsum(sizes ** 2)[:-1]), sizes,
-                   strict=True)]
+               zip(np.split(values, cut), np.split(indices, cut), np.split(blocks, np.cumsum(sizes ** 2)[:-1]), sizes)]
         fields = {k: data[k].item() if data[k].ndim == 0 else data[k] for k in LOCALIZATION_FIELDS if k in data}
     order = [k for k in range(len(times)) if k != target] + [target]          # the target time last
     result = assimilate_window([forecasts[k] for k in order], [obs[k] for k in order], times[order],

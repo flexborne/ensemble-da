@@ -34,8 +34,8 @@ def test_window_rows_repeat_components_at_different_times():
 
 
 def test_decoupled_components_keep_only_their_variance():
-    loc = Localization(horizontal=np.zeros((3, 1)), horizontal_radius=1.0, time_radius=1.0,
-                       decoupled=np.array([False, True, False]))
+    loc = Localization(horizontal=np.array([[0.0], [np.nan], [0.0]]), horizontal_radius=1.0, time_radius=1.0,
+                       decoupled=np.array([False, True, False]))         # component 1 has no position
     rho = loc.matrix(components=[0, 1, 1, 2], times=[0, 0, 1, 1])
     assert np.allclose(rho[[1, 2], :][:, [0, 3]], 0.0)        # no covariance with other components
     assert rho[1, 2] == 0.0 and rho[1, 1] == rho[2, 2] == 1.0  # nor with itself at another time
@@ -43,7 +43,8 @@ def test_decoupled_components_keep_only_their_variance():
 
 
 @pytest.mark.parametrize('kwargs', [{'metric': 'manhattan'}, {'horizontal_radius': 0.0},
-                                    {'time_radius': float('nan')}])
+                                    {'time_radius': float('nan')},
+                                    {'horizontal': np.zeros((3, 1)), 'decoupled': np.zeros(4, dtype=bool)}])
 def test_invalid_settings_are_rejected(kwargs):
     with pytest.raises(ValueError):
         Localization(**kwargs)
@@ -71,7 +72,6 @@ def test_decoupled_component_keeps_repeated_observations_at_one_time():
     rho = loc.block([1, 1, 2], [1, 1, 2], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
     assert np.array_equal(rho[:2, :2], np.ones((2, 2))) and np.array_equal(rho[:2, 2], [0.0, 0.0])
     assert loc.block([1], [1], [0.0], [0.5])[0, 0] == 0.0               # the same component at another time
-
 
 
 def test_untimed_matrix_keeps_decoupled_repeats_apart():

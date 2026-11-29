@@ -39,7 +39,7 @@ def _grid(shape, length, periodic=False):
 
 
 def configs(quick):
-    """(label, n, M, build) with build() -> GaussianSampler; trajectories add T."""
+    """(label, n, M, build, T): build() -> GaussianSampler; T dates for a trajectory, otherwise None."""
     rng = np.random.default_rng(1)
     low_rank = rng.standard_normal((1000, 50)) / np.sqrt(50)
     if quick:
@@ -73,9 +73,8 @@ def _peak(fn):
 
 def run_config(label, n, M, build, T, args):
     sampler, prep_bytes = _peak(build)
-    times = np.linspace(0.0, 1.0, T) if T else None
     if T:
-        states = np.zeros((T, n))
+        states, times = np.zeros((T, n)), np.linspace(0.0, 1.0, T)
         draw = lambda: generate_trajectory(states, times, M, sampler=sampler, tau=0.3, rng=args.seed)  # noqa: E731
     else:
         draw = lambda: sampler.sample(M, rng=args.seed)  # noqa: E731
