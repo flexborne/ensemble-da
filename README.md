@@ -24,7 +24,9 @@ $$X^a = X^f + B H^\top (H B H^\top + R)^{-1} (Y - H X^f).$$
 
 - **Background covariance.** $B = \rho \circ C$, where $C$ is the sample covariance of the forecast
   ensemble $X^f$ (n × M) and $\rho$ the localization factors (Schur product). Without localization
-  $B = C$ has rank at most M − 1; the update is still well defined.
+  $B = C$ has rank at most M − 1; the update is still well defined: for a singular $B$ the
+  minimization runs over $x^f_m + \mathrm{range}(B)$ with the pseudo-inverse $B^{+}$ in place of $B^{-1}$,
+  and the formula above gives its minimizer (the increment lies in the range of $B$).
 - **Solver.** One Cholesky factorization of the p × p matrix $H B H^\top + R$ (observation space)
   instead of an n × n system (state space): the factorization costs O(p³), not O(n³). For
   observations given as state indices only the blocks $B H^\top$ (n × p) and $H B H^\top$ are formed,
@@ -39,7 +41,8 @@ $$X^a = X^f + B H^\top (H B H^\top + R)^{-1} (Y - H X^f).$$
   $R = \mathrm{diag}(\sigma_\text{meas}^2 + \sigma_\text{repr}^2)$ from separate measurement and
   representativeness errors.
 - **Stochastic EnKF.** Each member assimilates $y_m = y + \varepsilon_m$, $\varepsilon_m \sim N(0, R)$
-  (can be switched off).
+  (can be switched off: every member then assimilates $y$ itself, so the analysis spread lacks the
+  $K R K^\top$ part; this is not a square-root filter).
 - **Log-normal quantities.** With `transform='log'` positive states and observations are analysed
   as logarithms (R is then the covariance of $\ln y$, e.g. $\sigma = \ln \mathrm{GSD}$) and returned
   as positive values. A matrix $H$ then acts on $\ln x$ (a weighted geometric mean).
@@ -216,7 +219,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
   [benchmarks/results/](benchmarks/results/).
 - **Convergence** ([benchmarks/convergence.py](benchmarks/convergence.py)): generated ensembles against
   the exact expectations E‖x̄ − μ‖² = tr B / M and E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) for grid,
-  coordinate and AR(1) trajectory samplers (ratio ≈ 1 within its 95% interval), and the filter and
+  coordinate and AR(1) trajectory samplers (ratio ≈ 1; an occasional point outside its 95% interval is expected), and the filter and
   smoother on a linear Gaussian model against the exact posteriors (errors fall like 1/M; fitted
   log-log slopes about −1). The conditional analysis covariance for a fixed forecast,
   E[cov X^a | X^f] = (I − KH) B (I − KH)ᵀ + K R Kᵀ, is a test (`tests/test_assimilate.py`).

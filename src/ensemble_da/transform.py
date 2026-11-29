@@ -11,6 +11,11 @@ def check_transform(transform) -> None:
         raise ValueError(f'transform must be one of {TRANSFORMS} (got {transform!r})')
 
 
+def to_space(X, transform) -> np.ndarray:
+    """X in the analysis space: log X for transform='log', otherwise X itself (as floats)."""
+    return to_log(X) if transform == 'log' else np.asarray(X, dtype=float)
+
+
 def to_log(X) -> np.ndarray:
     """Natural log of a positive, log-normally distributed quantity."""
     X = np.asarray(X, dtype=float)

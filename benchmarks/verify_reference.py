@@ -3,7 +3,7 @@
 Filter grid: analysis_update on state sizes n, observation counts p, ensemble sizes M (including
 M << n, where the unlocalized ensemble covariance is rank-deficient), with and without
 localization, diagonal or correlated R.
-Smoother grid: assimilate_window on K-time windows (reduced window state, temporal localization)
+Smoother grid: assimilate_window on K-time windows (observation-space blocks, temporal localization)
 against the reference solved on the full multi-time state of every window time.
 Both solvers process identical inputs and their full analysis ensembles are compared; the run fails
 (exit code 1) if the worst error relative to the increment exceeds --tol in either grid.

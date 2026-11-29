@@ -17,7 +17,7 @@ from .analysis import diagnostics, solve_innovation
 from .assimilate import assimilate_window
 from .covariance import anomalies, cross_covariance
 from .observations import Observations, check_indices, perturbed_observations
-from .transform import check_transform, to_log
+from .transform import check_transform, to_space
 
 MODES = ('noda', 'filter', 'smoother')
 
@@ -164,7 +164,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     times = _check_times(times, observations, minimum=1)
     if np.shape(initial_ensemble)[1] < 2 and any(o.values.size for o in observations.values()):
         raise ValueError('the analysis needs at least 2 members (a sample covariance)')
-    to_space, from_space = (to_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
+    from_space = np.exp if transform == 'log' else np.copy     # stored results never share memory
     rng = np.random.default_rng(rng)
     result = SequentialResult()
     buffer = {}                                       # time -> analysis-space state still within lag
@@ -176,19 +176,19 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
         while buffer and t - next(iter(buffer)) > lag:        # insertion order is time order
             oldest = next(iter(buffer))
             result.smoothed[oldest] = from_space(buffer.pop(oldest))
-        buffer[t] = Zf = to_space(X)
+        buffer[t] = Zf = to_space(X, transform)
         obs = observations.get(t)
         if obs is not None and obs.values.size:
-            idx, z, R = check_indices(obs.indices, Zf.shape[0]), obs.values, obs.covariance
-            z = to_log(z) if transform == 'log' else z
+            idx, z, R = check_indices(obs.indices, Zf.shape[0]), to_space(obs.values, transform), obs.covariance
             A = anomalies(Zf)
             D = A[idx]
             C_now = _cross_covariance(A, t, D, idx, t, localization)
             U = solve_innovation(C_now[idx] + R, perturbed_observations(z, R, Zf.shape[1], rng) - Zf[idx])
             buffer = {s: Z + (C_now if s == t else _cross_covariance(anomalies(Z), s, D, idx, t, localization)) @ U
                       for s, Z in buffer.items()}
-            result.diagnostics[t] = diagnostics(Zf, buffer[t], z, idx)
-            result.filtered[t] = from_space(buffer[t])
+            Za = buffer[t]
+            result.diagnostics[t] = diagnostics(Zf, Za, z - Zf[idx].mean(axis=1), z - Za[idx].mean(axis=1))
+            result.filtered[t] = from_space(Za)
         else:
             result.filtered[t] = X.copy()                 # not analysed: the forecast itself
     result.smoothed.update({s: from_space(Z) for s, Z in buffer.items()})

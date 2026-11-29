@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
-from .observations import check_indices, check_observation_covariance
+from .observations import check_observation_covariance, check_operator
 
 
 def apply_operator(H, X):
@@ -37,9 +37,8 @@ def analysis_update(B, H, Y, R, Xf):
     Y = Y.reshape(-1, 1) if Y.ndim == 1 else Y
     n, p = Xf.shape[0], Y.shape[0]
     R = check_observation_covariance(R, p)
-    H = np.asarray(H)
+    H = check_operator(H, n, p)
     if H.ndim == 1:                                  # selection: observation k sees component H[k]
-        H = check_indices(H, n)
         BHt = B[:, H]
         S = B[np.ix_(H, H)] + R
     else:                                            # general linear observation operator
@@ -62,11 +61,11 @@ def spread(Z) -> float:
     return float(np.sqrt(np.mean(Z.var(axis=1, ddof=1))))
 
 
-def diagnostics(Zf, Za, z, H) -> dict:
-    """Innovation and residual RMS of the ensemble mean, forecast and analysis spread, sizes."""
+def diagnostics(Zf, Za, innovation, residual) -> dict:
+    """Sizes, RMS of the innovation z - H mean(Zf) and of the residual z - H mean(Za), and the spreads of
+    the forecast and analysis ensembles Zf, Za."""
     return {
-        'n_state': int(Zf.shape[0]), 'n_obs': int(z.size), 'n_members': int(Zf.shape[1]),
-        'innovation_rms': _rms(z - apply_operator(H, Zf.mean(axis=1))),
-        'residual_rms': _rms(z - apply_operator(H, Za.mean(axis=1))),
+        'n_state': int(Zf.shape[0]), 'n_obs': int(innovation.size), 'n_members': int(Zf.shape[1]),
+        'innovation_rms': _rms(innovation), 'residual_rms': _rms(residual),
         'spread_forecast': spread(Zf), 'spread_analysis': spread(Za),
     }

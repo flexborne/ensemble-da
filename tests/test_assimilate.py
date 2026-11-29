@@ -72,6 +72,9 @@ def test_diagnostics_show_the_analysis_fits_the_observations_better(problem):
     lambda a: {**a, 'observation_operator': -a['observation_operator']},          # negative index
     lambda a: {**a, 'observation_operator': a['observation_operator'] + 0.5},     # non-integer index
     lambda a: {**a, 'observation_covariance': np.full(10, 0.01)},                 # R as a vector
+    lambda a: {**a, 'observations': a['observations'][:1], 'observation_covariance': [[0.01]]},  # 10 indices, 1 value
+    lambda a: {**a, 'observations': a['observations'][:1], 'observation_covariance': [[0.01]],
+               'observation_operator': np.eye(30)[a['observation_operator']]},  # 10 matrix rows, 1 value
     lambda a: {**a, 'transform': 'sqrt'},
 ])
 def test_inputs_that_would_give_silently_wrong_results_are_rejected(problem, change):
@@ -82,7 +85,8 @@ def test_inputs_that_would_give_silently_wrong_results_are_rejected(problem, cha
 
 
 def test_window_matches_the_reference_solution_of_the_stacked_problem():
-    """K = 3 times, different R per time, temporal localization, log transform."""
+    """K = 3 times, different R per time, temporal localization, log transform; earlier times take part only
+    through their observed components, and there is one time per ensemble."""
     rng = np.random.default_rng(1)
     n, M, times = 12, 25, [0.0, 0.5, 1.0]
     joint = 1.0 + np.exp(0.2 * np.cumsum(rng.standard_normal((3 * n, M)), axis=0))
@@ -101,6 +105,12 @@ def test_window_matches_the_reference_solution_of_the_stacked_problem():
     ref = reference_analysis(B, H, np.repeat(y[:, None], M, 1), block_diag(*[o.covariance for o in obs]), Z)
     assert np.allclose(np.log(res.analysis), ref[2 * n:], atol=1e-9)
     assert res.diagnostics['n_state'] == n and res.diagnostics['window_times'] == 3
+    unobserved = [e.copy() for e in ensembles]
+    unobserved[0][np.setdiff1d(np.arange(n), obs[0].indices)] = 0.0       # outside the log domain, never used
+    again = assimilate_window(unobserved, obs, times, localization=loc, transform='log', perturb=False)
+    assert np.array_equal(again.analysis, res.analysis)
+    with pytest.raises(ValueError, match='one time'):
+        assimilate_window(ensembles, obs, times + [2.0], localization=loc)
 
 
 @pytest.mark.parametrize('localized', [False, True])

@@ -17,8 +17,18 @@ def check_indices(indices, n=None) -> np.ndarray:
     return idx.astype(int, copy=False).ravel()
 
 
+def check_operator(H, n, p) -> np.ndarray:
+    """Observation operator with one row per observation: (p,) indices in 0..n-1 or a (p, n) matrix
+    (another row count would broadcast silently against y and R)."""
+    H = check_indices(H, n) if np.ndim(H) == 1 else np.asarray(H, dtype=float)
+    if H.shape[0] != p:
+        raise ValueError(f'the observation operator has {H.shape[0]} rows for {p} observations')
+    return H
+
+
 def check_observation_covariance(R, p) -> np.ndarray:
-    """R as a symmetric (p, p) float array (positive definiteness is left to its Cholesky factorization)."""
+    """R as a symmetric (p, p) float array. R must be positive definite: the perturbed observations factorize
+    it (and so reject an indefinite R); without perturbations it is used as given."""
     R = np.asarray(R, dtype=float)
     if R.shape != (p, p):                            # a vector R would broadcast silently
         raise ValueError(f'observation covariance must be ({p}, {p}), got {R.shape}')

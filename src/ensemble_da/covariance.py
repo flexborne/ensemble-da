@@ -24,7 +24,7 @@ def cross_covariance(A, D) -> np.ndarray:
 def estimate_covariance(X) -> np.ndarray:
     """Sample covariance of an ensemble X (n, M): rows are state components, 1/(M-1) normalization."""
     A = anomalies(X)
-    return A @ A.T / (A.shape[1] - 1)
+    return cross_covariance(A, A)
 
 
 def check_symmetric(B, name='covariance') -> np.ndarray:

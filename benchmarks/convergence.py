@@ -50,13 +50,13 @@ def generation_cases():
     std = np.linspace(0.5, 2.0, 60)
     times, tau = np.array([0.0, 0.2, 0.5, 1.0]), 0.5
     fft_grid = GaussianSampler.from_grid((16, 12), std=1.0, spacing=1.0, correlation_length=(3.0, 1.5))
-    factor_grid = GaussianSampler.from_grid((50, 40), std=1.0, spacing=1.0, correlation_length=(15.0, 12.0))
+    factor_grid = GaussianSampler.from_grid((50, 40), std=1.0, spacing=1.0, correlation_length=(30.0, 24.0))
     scattered = GaussianSampler.from_coordinates(pts, std=std, correlation_length=2.0)
     line = GaussianSampler.from_grid(30, std=1.0, spacing=1.0, correlation_length=4.0)
     return {
         'grid, FFT axes (16 x 12, L = 3, 1.5)': (_draws(fft_grid), gaussian_kernel(grid_points((16, 12)), (3.0, 1.5))),
-        'grid, harmonics-factor axes (50 x 40, L = 15, 12)': (_draws(factor_grid),
-                                                             gaussian_kernel(grid_points((50, 40)), (15.0, 12.0))),
+        'grid, harmonics-factor axes (50 x 40, L = 30, 24)': (_draws(factor_grid),
+                                                             gaussian_kernel(grid_points((50, 40)), (30.0, 24.0))),
         'scattered coordinates (60 points)': (_draws(scattered), gaussian_kernel(pts, 2.0, std)),
         'AR(1) trajectory (4 dates x 30 points)': (
             _trajectory_draws(line, times, tau),

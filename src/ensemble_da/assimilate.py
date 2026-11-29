@@ -11,10 +11,10 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.linalg import block_diag
 
-from .analysis import analysis_update, diagnostics, solve_innovation, spread
+from .analysis import analysis_update, apply_operator, diagnostics, solve_innovation
 from .covariance import Localization, anomalies, cross_covariance, estimate_covariance
-from .observations import check_indices, check_observation_covariance, perturbed_observations
-from .transform import check_transform, to_log
+from .observations import check_indices, check_observation_covariance, check_operator, perturbed_observations
+from .transform import check_transform, to_space
 
 
 @dataclass
@@ -44,28 +44,29 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
     Xf = np.asarray(forecast_ensemble, dtype=float)
     y = np.asarray(observations, dtype=float).ravel()
     H = np.asarray(observation_operator)
-    Zf = to_log(Xf) if transform == 'log' else Xf
-    if y.size == 0:                                   # nothing to assimilate
-        return AssimilationResult(analysis=Xf.copy(), diagnostics=diagnostics(Zf, Zf, y, H))
+    Zf = to_space(Xf, transform)
+    if y.size == 0:                                   # nothing to assimilate: empty innovation and residual
+        return AssimilationResult(analysis=Xf.copy(), diagnostics=diagnostics(Zf, Zf, y, y))
 
-    z = to_log(y) if transform == 'log' else y
+    z = to_space(y, transform)
     R = check_observation_covariance(observation_covariance, y.size)
     Y = _observation_ensemble(z, R, Xf.shape[1], perturb, rng)
     if H.ndim == 1:                                   # indices: the two covariance blocks only
-        H = check_indices(H, Zf.shape[0])
+        H = check_operator(H, Zf.shape[0], y.size)
         A = anomalies(Zf)
         C_xy = cross_covariance(A, A[H])
         if localization is not None:
             C_xy *= (localization.block(np.arange(Zf.shape[0]), H) if isinstance(localization, Localization)
                      else np.asarray(localization)[:, H])
         Za = Zf + C_xy @ solve_innovation(C_xy[H] + R, Y - Zf[H])
-    else:                                             # a matrix operator acts on the localized covariance
+    else:                                             # a matrix operator acts on the localized covariance B
         B = estimate_covariance(Zf)
         if localization is not None:
             B = B * (localization.matrix() if isinstance(localization, Localization) else np.asarray(localization))
         Za = analysis_update(B, H, Y, R, Zf)
     Xa = np.exp(Za) if transform == 'log' else Za
-    return AssimilationResult(analysis=Xa, diagnostics=diagnostics(Zf, Za, z, H))
+    innovation, residual = (z - apply_operator(H, Z.mean(axis=1)) for Z in (Zf, Za))
+    return AssimilationResult(analysis=Xa, diagnostics=diagnostics(Zf, Za, innovation, residual))
 
 
 def _observation_ensemble(z, R, M, perturb, rng) -> np.ndarray:
@@ -88,23 +89,24 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
     """
     check_transform(transform)
     observations, ensembles = list(observations), [np.asarray(e, dtype=float) for e in ensembles]
-    if len(ensembles) != len(observations) or not ensembles:
-        raise ValueError('need one Observations record per ensemble, and at least one time')
+    K = len(ensembles)
+    if len(observations) != K or not K or (times is not None and len(times) != K):
+        raise ValueError('need one Observations record (and one time, if given) per ensemble, and at least one')
     n, M = ensembles[-1].shape
     if any(e.shape != (n, M) for e in ensembles):
         raise ValueError('all window ensembles must have the same (n, M) shape')
-    K = len(ensembles)
     idx = [check_indices(o.indices, n) for o in observations]
-    Z = [to_log(e) if transform == 'log' else e for e in ensembles]
+    Zt = to_space(ensembles[-1], transform)           # the target state
     y = np.concatenate([o.values for o in observations])
-    if y.size == 0:                                   # nothing to assimilate
-        return AssimilationResult(analysis=ensembles[-1].copy(), diagnostics={
-            **diagnostics(Z[-1], Z[-1], y, np.empty(0, dtype=int)), 'window_times': K})
-    z = to_log(y) if transform == 'log' else y
+    if y.size == 0:                                   # nothing to assimilate: empty innovation and residual
+        return AssimilationResult(analysis=ensembles[-1].copy(),
+                                  diagnostics={**diagnostics(Zt, Zt, y, y), 'window_times': K})
+    z = to_space(y, transform)
     R = block_diag(*[o.covariance for o in observations])
-    Yf = np.vstack([Zk[i] for Zk, i in zip(Z, idx, strict=True)])     # forecast observed values (p, M)
+    # forecast values of the observations (p, M); the other components of earlier times take no part
+    Yf = to_space(np.vstack([e[i] for e, i in zip(ensembles, idx, strict=True)]), transform)
     D = anomalies(Yf)
-    C_xy, C_yy = cross_covariance(anomalies(Z[-1]), D), cross_covariance(D, D)
+    C_xy, C_yy = cross_covariance(anomalies(Zt), D), cross_covariance(D, D)
     if localization is not None:                      # rows: the target time; columns: the observations
         comp = np.concatenate(idx)
         k = np.concatenate([np.full(i.size, j) for j, i in enumerate(idx)])
@@ -114,8 +116,8 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
         C_xy *= localization._factors(rows, comp, target_t, obs_t, (rows[:, None] == comp) & (k == K - 1))
         C_yy *= localization._factors(comp, comp, obs_t, obs_t, (comp[:, None] == comp) & (k[:, None] == k))
     U = solve_innovation(C_yy + R, _observation_ensemble(z, R, M, perturb, rng) - Yf)
-    Za = Z[-1] + C_xy @ U
+    Za = Zt + C_xy @ U
     analysis = np.exp(Za) if transform == 'log' else Za
-    diag = {**diagnostics(Yf, Yf + C_yy @ U, z, np.arange(z.size)), 'n_state': n,
-            'spread_forecast': spread(Z[-1]), 'spread_analysis': spread(Za), 'window_times': K}
-    return AssimilationResult(analysis=analysis, diagnostics=diag)
+    innovation = z - Yf.mean(axis=1)                  # the analysed observation values are Yf + C_yy U
+    return AssimilationResult(analysis=analysis, diagnostics={
+        **diagnostics(Zt, Za, innovation, innovation - C_yy @ U.mean(axis=1)), 'window_times': K})
