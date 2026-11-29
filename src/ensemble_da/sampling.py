@@ -177,19 +177,21 @@ class GaussianSampler:
 
         By default the members are independent. oversample = beta >= 1 is the improved sampling of Evensen
         (2004): the M - 1 leading singular modes of beta M independent members, given to the M members by a
-        random rotation with zero mean. The ensemble mean is then exactly zero and the covariance is that of
-        the leading modes of the larger sample (less sampling noise); the members are no longer independent,
-        and beta M members are held in memory at once."""
+        uniformly random rotation with zero mean. The ensemble mean is then exactly zero and the covariance is
+        that of the leading modes of the larger sample (less sampling noise); the members are exchangeable but
+        no longer independent, and beta M members are held in memory at once."""
         rng = np.random.default_rng(rng)
         if oversample is None:
             return self._apply(rng.standard_normal((n_members, self._noise_size)))
-        if index(oversample) < 1:                   # no draws would give zero perturbations silently
-            raise ValueError(f'oversample must be an integer >= 1 (got {oversample})')
+        if index(oversample) < 1 or n_members < 2:  # no draws or no anomalies: zero perturbations, silently
+            raise ValueError(f'improved sampling needs oversample >= 1 and 2 members or more '
+                             f'(got oversample={oversample}, {n_members} members)')
         E = self._apply(rng.standard_normal((oversample * n_members, self._noise_size)))
         U, s, _ = np.linalg.svd(E - E.mean(axis=1, keepdims=True), full_matrices=False)
         k = min(n_members - 1, s.size)
         Z = rng.standard_normal((n_members, k))
-        Q = np.linalg.qr(Z - Z.mean(axis=0))[0]   # (M, k): orthonormal columns with zero sums
+        Q, R = np.linalg.qr(Z - Z.mean(axis=0))    # (M, k): orthonormal columns with zero sums
+        Q *= np.sign(np.diag(R))                    # uniformly random (QR alone fixes the signs)
         return (U[:, :k] * (s[:k] * sqrt((n_members - 1) / (E.shape[1] - 1)))) @ Q.T
 
     @classmethod
@@ -284,8 +286,12 @@ def generate_ensemble(state, n_members, *, sampler, transform='none', log_center
     transform='log' : x_m = state * exp(e_m) (log_center='median': state is the median of every
                       component) or state * exp(e_m - var/2) ('mean': state is the mean); the sampler
                       covariance is that of log x. E.g. std = ln(GSD), or log1p(cv^2) ** 0.5.
-    Components with zero variance keep their exact value. oversample: improved sampling (GaussianSampler.sample).
+    Components with zero variance keep their exact value. oversample: improved sampling (GaussianSampler.sample),
+    whose ensemble mean in the analysis space is exactly the state (log state); log_center='mean' is a contract
+    for independent members (with the improved sampling E[x] would fall below the state).
     """
+    if oversample is not None and transform == 'log' and log_center == 'mean':
+        raise ValueError("log_center='mean' needs independent members (oversample=None)")
     make = _ensemble_maker(np.ravel(state)[None, :], sampler.variance, transform, log_center)
     return make(0, sampler.sample(n_members, rng=rng, oversample=oversample))
 
@@ -301,7 +307,7 @@ def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
 
 
 def generate_trajectory(states, times, n_members, *, sampler, tau, transform='none', log_center='median',
-                        rng=None, oversample=None) -> np.ndarray:
+                        rng=None) -> np.ndarray:
     """Ensembles (T, n, M) around deterministic states (T, n) at non-decreasing times (T,).
 
     The perturbations of each member form an AR(1) process in time: cov(e(t_i), e(t_j)) =
@@ -315,9 +321,9 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     make = _ensemble_maker(states, sampler.variance, transform, log_center)
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))
-    E = sampler.sample(n_members, rng=rng, oversample=oversample)
+    E = sampler.sample(n_members, rng=rng)
     out[0] = make(0, E)
     for k, dt in enumerate(np.diff(times), start=1):
-        E = ar1_step(E, sampler.sample(n_members, rng=rng, oversample=oversample), dt=dt, tau=tau)
+        E = ar1_step(E, sampler.sample(n_members, rng=rng), dt=dt, tau=tau)
         out[k] = make(k, E)
     return out

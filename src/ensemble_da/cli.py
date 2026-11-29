@@ -73,8 +73,8 @@ def _sampler(data, n):
 
 
 def _generation_info(args, model, seed) -> dict:
-    return {'members': args.members, 'oversample': args.oversample, 'transform': args.transform,
-            'log_center': args.log_center, 'error_model': model, 'seed': seed, 'version': __version__}
+    return {'members': args.members, 'transform': args.transform, 'log_center': args.log_center,
+            'error_model': model, 'seed': seed, 'version': __version__}
 
 
 def _rng(args):
@@ -89,7 +89,7 @@ def _cmd_sample(args) -> int:
     rng, seed = _rng(args)
     X = generate_ensemble(state, args.members, sampler=sampler, transform=args.transform,
                           log_center=args.log_center, rng=rng, oversample=args.oversample)
-    return _write(args, {'forecast': X}, _generation_info(args, model, seed))
+    return _write(args, {'forecast': X}, {**_generation_info(args, model, seed), 'oversample': args.oversample})
 
 
 def _cmd_sample_trajectory(args) -> int:
@@ -98,7 +98,7 @@ def _cmd_sample_trajectory(args) -> int:
         sampler, model = _sampler(data, states.shape[1])
     rng, seed = _rng(args)
     X = generate_trajectory(states, times, args.members, sampler=sampler, tau=args.tau, transform=args.transform,
-                            log_center=args.log_center, rng=rng, oversample=args.oversample)
+                            log_center=args.log_center, rng=rng)
     return _write(args, {'forecasts': X, 'times': times}, {**_generation_info(args, model, seed), 'tau': args.tau})
 
 
@@ -160,10 +160,11 @@ def build_parser() -> argparse.ArgumentParser:
                              ('sample-trajectory', _cmd_sample_trajectory, 'ensembles around states at several times')):
         c = command(name, func, text)
         c.add_argument('--members', type=int, required=True, help='ensemble size M')
-        c.add_argument('--oversample', type=int, default=None,
-                       help='improved sampling: the M - 1 leading modes of oversample * M draws (default: independent)')
         c.add_argument('--log-center', choices=LOG_CENTERS, default='median', help="state is the median or the mean "
                        "(transform='log')")
+        if name == 'sample':
+            c.add_argument('--oversample', type=int, default=None, help='improved sampling: the M - 1 leading '
+                           'modes of oversample * M draws (default: independent members)')
         if name == 'sample-trajectory':
             c.add_argument('--tau', type=float, required=True, help='time correlation of the errors (inf: constant)')
     return p

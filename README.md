@@ -149,11 +149,12 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
   the equivalent factor of those harmonics, whichever takes fewer operations. Each element of an axis
   correlation is within a few machine epsilons: the periodization (≤ ε on open axes), the dropped
   harmonics (≤ ε) and rounding. Nothing is fitted to the sample.
-- **Improved sampling** (Evensen 2004): `oversample=β` in `sample`, `generate_ensemble` and
-  `generate_trajectory` draws βM independent members and gives their M − 1 leading singular modes to the
-  M members by a random rotation with zero mean. The ensemble mean is then exact and the covariance
-  carries less sampling noise; the members are no longer independent (the convergence experiment covers
-  independent members). Paired comparisons with independent members are in `benchmarks/scenarios.py`.
+- **Improved sampling** (Evensen 2004): `oversample=β` in `sample` and `generate_ensemble` draws βM
+  independent members and gives their M − 1 leading singular modes to the M members by a uniformly random
+  rotation with zero mean. The ensemble mean is then exact and the covariance carries less sampling noise;
+  the members are exchangeable but no longer independent, so the contracts made for independent Gaussian
+  members — `log_center='mean'`, the AR(1) dates of `generate_trajectory`, the convergence experiment —
+  do not apply to it. Paired comparisons with independent members are in `benchmarks/scenarios.py`.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,

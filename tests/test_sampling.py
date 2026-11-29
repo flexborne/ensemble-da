@@ -156,18 +156,19 @@ def test_trajectory_limits_and_log_mode():
 def test_improved_sampling_keeps_the_leading_modes_of_a_larger_sample():
     """oversample = 4 (Evensen 2004): the covariance of the M members is the rank-(M - 1) truncation of the
     covariance of the 4 M independent members drawn first from the same stream; the ensemble mean is exactly
-    the state, at every date of a trajectory too, and zero-variance components keep their exact value."""
+    the state, zero-variance components keep their exact value, and the members are exchangeable."""
     s = GaussianSampler.from_covariance(MATRICES['spd'])
     E = s.sample(4, rng=5, oversample=4)
     big = s.sample(16, rng=5)
     U, w, _ = np.linalg.svd(big - big.mean(axis=1, keepdims=True), full_matrices=False)
     np.testing.assert_allclose(np.cov(E), (U[:, :3] * w[:3] ** 2) @ U[:, :3].T / 15, rtol=0, atol=1e-12)
     np.testing.assert_allclose(E.mean(axis=1), 0.0, rtol=0, atol=1e-14)
-    states = np.array([[1.0, 0.3, 2.0], [1.5, 0.3, 2.5]])
-    X = generate_trajectory(states, [0.0, 1.0], 6, sampler=GaussianSampler.from_std([0.3, 0.0, 0.1]), tau=1.0,
-                            rng=2, oversample=3)
-    np.testing.assert_allclose(X.mean(axis=2), states, rtol=1e-14)
-    assert np.array_equal(X[:, 1], np.full((2, 6), 0.3))
+    X = generate_ensemble([1.0, 0.3, 2.0], 6, sampler=GaussianSampler.from_std([0.3, 0.0, 0.1]), rng=2, oversample=3)
+    np.testing.assert_allclose(X.mean(axis=1), [1.0, 0.3, 2.0], rtol=1e-14)
+    assert np.array_equal(X[1], np.full(6, 0.3))
+    two, rng = GaussianSampler.from_std([2.0, 0.4]), np.random.default_rng(6)
+    first = np.array([two.sample(3, rng=rng, oversample=4)[0] for _ in range(2000)])
+    assert np.abs(first.mean(axis=0)).max() < 0.15         # every member centred: a uniformly random rotation
 
 
 @pytest.mark.parametrize('ratio', [1e-3, 0.3, 1.0, 30.0, 1000.0])
@@ -305,6 +306,9 @@ INVALID = {   # call -> (exception, message); each would otherwise give a silent
     'state of another size': (lambda: generate_ensemble([1.0, 2.0], 3, sampler=ONE), 'components'),
     'unknown transform': (lambda: generate_ensemble([1.0], 3, sampler=ONE, transform='sqrt'), 'transform'),
     'no oversampled draws': (lambda: ONE.sample(3, oversample=0), 'oversample'),
+    'one oversampled member': (lambda: ONE.sample(1, oversample=4), 'oversample'),
+    'oversample, log mean': (lambda: generate_ensemble([1.0], 3, sampler=ONE, transform='log', log_center='mean',
+                                                       oversample=2), 'independent'),
     'unknown log centre': (lambda: generate_ensemble([1.0], 3, sampler=ONE, transform='log', log_center='mode'),
                            'log_center'),
     'negative dt': (lambda: ar1_step(np.ones(2), np.ones(2), dt=-0.1, tau=1.0), 'non-negative'),
