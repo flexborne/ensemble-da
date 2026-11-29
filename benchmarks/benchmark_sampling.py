@@ -1,8 +1,8 @@
 """Timing, memory and accuracy of ensemble generation (GaussianSampler, generate_trajectory).
 
 Configurations: dense covariance factors (eigendecomposition), a low-rank factor, independent errors,
-grids whose axes use dense factors (open axes up to 1024 points) or FFT circulant square roots (longer
-or periodic axes) - 1-D, 2-D, mixed, 3-D and long-correlation grids - and AR(1) trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
+grids whose axes use the FFT square root of the periodized kernel or, for long correlations, the
+analytic low-rank factor - 1-D, 2-D, 3-D and long-correlation grids - and AR(1) trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
 peak traced memory of each, and accuracy - the relative error of the factor's covariance for dense
 models, the sample variance against the target for all.
 
@@ -52,12 +52,12 @@ def configs(quick):
         ('low-rank factor r=50', 1000, 50, lambda: GaussianSampler.from_factor(low_rank), None),
         ('independent', 1000, 50, lambda: GaussianSampler.from_std(np.ones(1000)), None),
         ('grid 1-D L=50 (fft)', 100_000, 50, _grid(100_000, 50.0), None),
-        ('grid 2-D L=10 (dense)', 256 * 256, 50, _grid((256, 256), 10.0), None),
+        ('grid 2-D L=10 (fft)', 256 * 256, 50, _grid((256, 256), 10.0), None),
         ('grid 2-D periodic (fft)', 256 * 256, 50, _grid((256, 256), 10.0, periodic=True), None),
-        ('grid 2-D 2048x256 (fft x dense)', 2048 * 256, 20, _grid((2048, 256), 10.0), None),
-        ('grid 3-D L=4 (dense)', 64 * 64 * 32, 20, _grid((64, 64, 32), 4.0), None),
-        ('grid 2-D L=500 (dense)', 128 * 128, 20, _grid((128, 128), 500.0), None),
-        ('grid 2-D L=1000 (dense)', 128 * 128, 20, _grid((128, 128), 1000.0), None),
+        ('grid 2-D 2048x256 (fft)', 2048 * 256, 20, _grid((2048, 256), 10.0), None),
+        ('grid 3-D L=4 (fft)', 64 * 64 * 32, 20, _grid((64, 64, 32), 4.0), None),
+        ('grid 2-D L=500 (analytic)', 128 * 128, 20, _grid((128, 128), 500.0), None),
+        ('grid 2-D L=1000 (analytic)', 128 * 128, 20, _grid((128, 128), 1000.0), None),
         *[('trajectory', 4096, 50, _grid(4096, 20.0), T) for T in (8, 32, 100)],
     ]
 

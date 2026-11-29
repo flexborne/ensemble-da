@@ -72,11 +72,11 @@ Times `GaussianSampler` preparation (eigendecomposition of a dense covariance, o
 factors and spectra of a grid) and one `sample` call of M members, separately, with the
 peak traced memory of each (`tracemalloc`, NumPy allocations, output included). Configurations:
 dense Gaussian covariances n ∈ {100, 1000, 2000} (M ∈ {20, 50, 100} at n = 1000), a rank-50 factor,
-independent errors; grids (each open axis up to 1024 points uses a dense factor, longer and periodic
-axes an FFT circulant square root): 1-D 100 000 (L = 50 steps, FFT), 2-D 256 × 256 open (dense) and
-periodic (FFT) with L = 10, 2-D 2048 × 256 (FFT × dense), 3-D 64 × 64 × 32 (L = 4), 2-D 128 × 128
-with L = 500 and 1000 steps (beyond the reach of a circulant embedding), and AR(1) trajectories of
-T ∈ {8, 32, 100} dates on a 4096-point grid. Accuracy: the
+independent errors; grids (each axis uses the FFT square root of the periodized kernel or, for long
+correlations on an open axis, the analytic low-rank factor, whichever needs less white noise): 1-D
+100 000 (L = 50 steps), 2-D 256 × 256 open and periodic with L = 10, 2-D 2048 × 256, 3-D
+64 × 64 × 32 (L = 4), 2-D 128 × 128 with L = 500 and 1000 steps (analytic factors), and AR(1)
+trajectories of T ∈ {8, 32, 100} dates on a 4096-point grid. Accuracy: the
 relative Frobenius error of A Aᵀ against the target covariance for the dense models, and the sample
 variance against the target for all (exact covariance reproduction of every sampler, including
 extreme correlation lengths and periodic axes, is asserted in `tests/test_sampling.py`).

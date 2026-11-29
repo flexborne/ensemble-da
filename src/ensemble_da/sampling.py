@@ -11,8 +11,7 @@ from math import ceil, log1p, prod, sqrt
 from operator import index
 
 import numpy as np
-from scipy import fft
-from scipy.linalg import toeplitz
+from scipy import fft, special
 from scipy.spatial.distance import cdist
 
 from .covariance import check_symmetric
@@ -21,9 +20,9 @@ from .transform import check_transform
 LOG_CENTERS = ('median', 'mean')
 EPS = np.finfo(float).eps
 DECAY = sqrt(log1p(2 / EPS))  # about 6.06: Gaussian tails beyond it sum below eps, 2 e^-D^2 / (1 - e^-D^2) = eps
-MAX_WORK_VALUES = 2 ** 26   # resource limit: white-noise values per block of members, and the default
-                            # largest grid noise per member (512 MiB of float64; FFT peaks ~3x that)
-DENSE_AXIS_POINTS = 1024    # open grid axes up to this length get a dense factor (its eigh takes < 1 s)
+MAX_WORK_VALUES = 2 ** 26   # limit of the white-noise array: values per block of members, and the default
+                            # largest grid noise per member (512 MiB of float64); output and FFT temporaries
+                            # come on top of it
 
 
 def _std(std, size=None) -> np.ndarray:
@@ -31,8 +30,8 @@ def _std(std, size=None) -> np.ndarray:
     Negative values would flip the sign of correlations silently."""
     s = np.asarray(std, dtype=float).ravel()
     s = np.array(np.broadcast_to(s, (s.size if size is None else size,)))
-    if not np.all(s >= 0):
-        raise ValueError('standard deviations must be non-negative')
+    if not np.all(np.isfinite(s) & (s >= 0)):
+        raise ValueError('standard deviations must be finite and non-negative')
     return s
 
 
@@ -47,8 +46,8 @@ def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
     x, length = (x[:, None] if x.ndim == 1 else x), np.asarray(correlation_length, dtype=float)
     if length.size not in (1, x.shape[1]):          # would broadcast the coordinates silently
         raise ValueError(f'{length.size} correlation lengths for {x.shape[1]}-D coordinates')
-    if not np.all(length > 0):                      # a negative length would pass silently through the square
-        raise ValueError('correlation_length must be positive')
+    if not np.all(np.isfinite(length) & (length > 0)):     # a negative length would pass through the square
+        raise ValueError('correlation_length must be finite and positive')
     s = _std(std, x.shape[0])
     return s[:, None] * np.exp(-cdist(x / length, x / length, 'sqeuclidean')) * s[None, :]
 
@@ -64,25 +63,19 @@ def _nonnegative(lam, size, what) -> np.ndarray:
 
 
 def _covariance_factor(covariance) -> np.ndarray:
-    """A with A A^T = B for a symmetric positive semi-definite B (eigendecomposition, so singular
-    and zero matrices work)."""
+    """A with A A^T = B for a symmetric positive semi-definite B, so singular and zero matrices work.
+    The eigendecomposition is taken of the correlation matrix D^-1 B D^-1, D = sqrt(diag B), and A = D V
+    sqrt(w): the checks then do not depend on the units of the components."""
     B = check_symmetric(covariance)
-    w, V = np.linalg.eigh(B)
-    return V * np.sqrt(_nonnegative(w, B.shape[0], 'covariance'))
-
-
-def _dense_axis(n, periodic) -> bool:
-    return not periodic and n <= DENSE_AXIS_POINTS
-
-
-def _embedding_size(n, spacing, length, periodic) -> int:
-    """White-noise points of one axis: n for a dense factor or a periodic axis (the circle itself); for a
-    long open axis the period P >= n - 1 + DECAY L/h of a periodized kernel whose nearest image lies at
-    least DECAY correlation lengths from every pair of grid points, so it differs from the open-axis
-    correlation by less than eps."""
-    if _dense_axis(n, periodic) or periodic:
-        return n
-    return fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
+    var = np.diag(B)
+    if np.any(var < 0):
+        raise ValueError('covariance has a negative variance')
+    s = np.sqrt(var)
+    if np.any(B[s == 0] != 0):
+        raise ValueError('covariance is not positive semi-definite (a zero variance with non-zero covariances)')
+    inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0)
+    w, V = np.linalg.eigh(B * np.outer(inv, inv))
+    return s[:, None] * (V * np.sqrt(_nonnegative(w, B.shape[0], 'covariance')))
 
 
 def _periodic_spectrum(P, spacing, length) -> np.ndarray:
@@ -98,17 +91,49 @@ def _periodic_spectrum(P, spacing, length) -> np.ndarray:
     return (w * (P / w.sum()))[:P // 2 + 1]
 
 
-def _axis_operator(a, d, n, spacing, length, periodic, P):
-    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): a dense factor of the
-    axis correlation (exact, any correlation length), or the circulant square root of the periodized
-    kernel by FFT (periodic axes, and long open axes cropped back to n points)."""
-    if _dense_axis(n, periodic):
-        w, V = np.linalg.eigh(toeplitz(np.exp(-((np.arange(n) * spacing / length) ** 2))))
-        A = V * np.sqrt(_nonnegative(w, n, 'axis correlation'))
-        return lambda F: np.moveaxis(np.tensordot(A, F, axes=([1], [a])), 0, a)
-    half = np.sqrt(_periodic_spectrum(P, spacing, length)).reshape((-1,) + (1,) * (d - a))
+def _taylor_rank(n, spacing, length, limit):
+    """Columns of the analytic factor of an open axis: the smallest r <= limit with truncation bound
+    P(K >= r) <= eps, K ~ Poisson(2 U^2), U = (n - 1) spacing / (2 L) (every element's remainder is at most
+    this tail); None if no r up to limit suffices."""
+    lam = 2.0 * ((n - 1) * spacing / (2.0 * length)) ** 2
+    r = np.arange(1, limit + 1)
+    ok = np.flatnonzero(special.gammainc(r, lam) <= EPS)
+    return int(r[ok[0]]) if ok.size else None
+
+
+def _taylor_factor(n, spacing, length, r) -> np.ndarray:
+    """(n, r) factor of exp(-(x_i - x_j)^2 / L^2) on an open axis: with u = (x - centre) / L,
+    exp(-(u_i - u_j)^2) = sum_k a_k(u_i) a_k(u_j), a_k(u) = exp(-u^2) (sqrt(2) u)^k / sqrt(k!) (the Taylor
+    series of exp(2 u_i u_j)), positive semi-definite by construction; rows normalized to unit variance."""
+    u = (np.arange(n) - (n - 1) / 2) * spacing / length
+    A = np.empty((n, r))
+    A[:, 0] = np.exp(-u ** 2)
+    for k in range(1, r):
+        A[:, k] = A[:, k - 1] * u * sqrt(2.0 / k)
+    return A / np.sqrt(np.einsum('ij,ij->i', A, A))[:, None]
+
+
+def _axis_plan(n, spacing, length, periodic):
+    """(white-noise points, analytic factor or None) of one grid axis. FFT: the circulant square root of
+    the periodized kernel, on the circle itself for a periodic axis, otherwise on P >= n - 1 + DECAY L/h
+    points (the nearest image then lies DECAY correlation lengths from every pair of grid points, so each
+    element is within eps of the open-axis kernel). An open axis uses the analytic factor instead when it
+    needs fewer white-noise values than the embedding (long correlations)."""
+    if periodic:
+        return n, None
+    P = fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
+    r = _taylor_rank(n, spacing, length, min(n, P - 1))
+    return (P, None) if r is None else (r, _taylor_factor(n, spacing, length, r))
+
+
+def _axis_operator(a, d, n, spacing, length, size, factor):
+    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): the analytic factor, or
+    the circulant square root of the periodized kernel by FFT, cropped back to n points."""
+    if factor is not None:
+        return lambda F: np.moveaxis(np.tensordot(factor, F, axes=([1], [a])), 0, a)
+    half = np.sqrt(_periodic_spectrum(size, spacing, length)).reshape((-1,) + (1,) * (d - a))
     crop = (slice(None),) * a + (slice(0, n),)
-    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
+    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=size, axis=a)[crop]
 
 
 class GaussianSampler:
@@ -171,10 +196,11 @@ class GaussianSampler:
     @classmethod
     def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False,
                   max_points=MAX_WORK_VALUES) -> GaussianSampler:
-        """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of any number of axes, sampled exactly
-        axis by axis (C = C_1 x ... x C_d); the grid covariance is never formed. Open axes up to
-        DENSE_AXIS_POINTS use a dense factor of the axis correlation, longer open axes a circulant embedding
-        with FFTs, periodic axes (the periodized Gaussian) a circulant square root on the circle itself.
+        """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of any number of axes, sampled axis by
+        axis (C = C_1 x ... x C_d) without forming the grid covariance; each axis reproduces its correlation to
+        within eps per element (plus rounding), both methods positive semi-definite by construction: the FFT
+        square root of the periodized kernel (periodic axes on the circle itself, open axes on an embedding),
+        or for open axes with long correlations an analytic low-rank factor, whichever needs less white noise.
 
         spacing, correlation_length, periodic: scalars or one value per axis. std: a scalar, an array of the
         grid shape, or (n,) in C order. Samples are (n, M), n = prod(shape), in C order. The white noise per
@@ -183,14 +209,15 @@ class GaussianSampler:
         shape = tuple(map(index, np.atleast_1d(shape)))
         d, n = len(shape), prod(shape)
         axes = list(zip(shape, *(np.broadcast_to(v, (d,)) for v in (spacing, correlation_length, periodic))))
-        if not all(h > 0 and L > 0 for _, h, L, _ in axes):         # zero lengths would give NaN samples
-            raise ValueError('spacing and correlation_length must be positive')
-        sizes = [_embedding_size(*axis) for axis in axes]
+        if not all(np.isfinite(h) and np.isfinite(L) and h > 0 and L > 0 for _, h, L, _ in axes):
+            raise ValueError('spacing and correlation_length must be finite and positive')
+        plans = [_axis_plan(*axis) for axis in axes]
+        sizes = [size for size, _ in plans]
         points = prod(sizes)
         if points > max_points:
-            raise ValueError(f'the grid needs {points} white-noise points per member (max_points = {max_points}); '
-                             'long axes with correlation lengths far beyond them inflate the circulant embedding')
-        operators = [_axis_operator(a, d, *axis, P) for a, (axis, P) in enumerate(zip(axes, sizes), start=1)]
+            raise ValueError(f'the grid needs {points} white-noise points per member (max_points = {max_points})')
+        operators = [_axis_operator(a, d, k, h, L, *plan)
+                     for a, ((k, h, L, _), plan) in enumerate(zip(axes, plans), start=1)]
         s = _std(std, n)
 
         def apply(Z):

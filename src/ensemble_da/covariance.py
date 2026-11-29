@@ -24,11 +24,13 @@ def estimate_covariance(X) -> np.ndarray:
 
 def check_symmetric(B, name='covariance') -> np.ndarray:
     """B as a float array, symmetrized; an asymmetric B would be read through one triangle silently.
-    Accepted asymmetry: n * eps * max|B|, the rounding of entries B_ij and B_ji summed in different orders."""
+    Accepted asymmetry: |B_ij - B_ji| <= n eps sqrt(|B_ii B_jj|), the rounding of the two entries relative to
+    the scale of their components (so components in very different units are judged alike)."""
     B = np.asarray(B, dtype=float)
-    if np.abs(B - B.T).max(initial=0.0) > B.shape[0] * np.finfo(float).eps * np.abs(B).max(initial=0.0):
+    scale = np.sqrt(np.abs(np.diag(B)))
+    if np.any(np.abs(B - B.T) > B.shape[0] * np.finfo(float).eps * np.outer(scale, scale)):
         raise ValueError(f'{name} must be symmetric')
-    return (B + B.T) / 2
+    return 0.5 * B + 0.5 * B.T
 
 
 def great_circle_distance(a, b) -> np.ndarray:

@@ -136,9 +136,12 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 - **Samplers** draw $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance $A A^\top$: `from_std`
   (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
   (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
-  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled exactly axis by axis ($C = C_1 \otimes \dots \otimes C_d$):
-  open axes up to 1024 points with a dense factor (any correlation length), longer open axes by
-  circulant embedding with FFTs, periodic axes on the circle itself. Nothing is fitted to the sample.
+  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$), each axis
+  within machine epsilon per element of its correlation (plus rounding), by one of two methods that are
+  positive semi-definite by construction: the FFT square root of the periodized kernel (periodic axes on
+  the circle itself, open axes on an embedding of n − 1 + 6.06 L/h points) or, for open axes with long
+  correlations, an analytic low-rank factor (the Taylor series of the kernel) — whichever needs less
+  white noise. Nothing is fitted to the sample.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,

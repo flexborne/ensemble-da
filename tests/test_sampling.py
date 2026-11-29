@@ -97,10 +97,10 @@ def test_gaussian_covariance_and_coordinate_sampler(points, std, length):
     ((7,), 1.0, 2.0), ((8,), 1.0, 2.0), ((9,), 1.0, 50.0), ((8,), 1.0, 0.2),    # odd/even, long and short L
     ((6, 5), (1.0, 0.5), (1.5, 3.0)), ((1, 6), 1.0, (3.0, 1.2)), ((4, 3, 5), (1, 2, 1), (0.7, 5.0, 2.0)),
 ])
-@pytest.mark.parametrize('method', ['dense axes', 'fft axes'])
+@pytest.mark.parametrize('method', ['automatic', 'fft axes'])
 def test_grid_sampler_is_the_exact_grid_kernel(shape, spacing, length, method, monkeypatch):
     if method == 'fft axes':
-        monkeypatch.setattr('ensemble_da.sampling.DENSE_AXIS_POINTS', 0)
+        monkeypatch.setattr('ensemble_da.sampling._taylor_rank', lambda *args: None)
     std = np.linspace(0.5, 2.0, int(np.prod(shape)))
     s = GaussianSampler.from_grid(shape, std=std.reshape(shape), spacing=spacing, correlation_length=length)
     ref = kernel(grid_points(shape, spacing), std, length)
@@ -197,10 +197,10 @@ def test_trajectory_limits_and_log_mode():
 
 
 @pytest.mark.parametrize('ratio', [1e-3, 0.3, 1.0, 30.0, 1000.0])
-@pytest.mark.parametrize('method', ['dense axes', 'fft axes'])
+@pytest.mark.parametrize('method', ['automatic', 'fft axes'])
 def test_open_axis_at_extreme_correlation_lengths(ratio, method, monkeypatch):
     if method == 'fft axes':
-        monkeypatch.setattr('ensemble_da.sampling.DENSE_AXIS_POINTS', 0)
+        monkeypatch.setattr('ensemble_da.sampling._taylor_rank', lambda *args: None)
     s = GaussianSampler.from_grid(9, std=1.0, spacing=1.0, correlation_length=ratio)
     assert _rel(operator_covariance(s), kernel(np.arange(9.0), 1.0, ratio)) < 1e-12
 
@@ -214,13 +214,13 @@ def test_periodic_axis_at_extreme_correlation_lengths(ratio):
 
 
 def test_periodized_spectrum_is_non_negative_and_reproduces_the_open_kernel():
-    """FFT axes use the periodized kernel: non-negative by construction; on an open axis the period from
-    _embedding_size keeps every element of the correlation within eps of exp(-(d/L)^2)."""
-    from ensemble_da.sampling import _embedding_size, _periodic_spectrum
+    """FFT axes use the periodized kernel: non-negative by construction; on an open axis a period
+    P >= n - 1 + DECAY L/h keeps every element of the correlation within eps of exp(-(d/L)^2)."""
+    from ensemble_da.sampling import DECAY, _periodic_spectrum
     worst = 0.0
     for n in (2, 9, 100, 1025, 4000):
         for ratio in np.logspace(-4, 3, 15):
-            P = _embedding_size(n, 1.0, ratio, False) if n > 1024 else max(n, n - 1 + int(np.ceil(6.07 * ratio)))
+            P = max(n, n - 1 + int(np.ceil(DECAY * ratio)))
             lam = _periodic_spectrum(P, 1.0, ratio)
             assert lam.min() >= 0.0
             row = np.fft.irfft(lam, n=P)[:n]                           # first row of the circulant covariance
@@ -228,18 +228,33 @@ def test_periodized_spectrum_is_non_negative_and_reproduces_the_open_kernel():
     assert worst < 1e-14
 
 
+@pytest.mark.parametrize('n, ratio', [(128, 32.0), (128, 500.0), (1024, 500.0), (1024, 2000.0), (1025, 2000.0),
+                                      (10_000, 1e5), (1, 3.0)])
+def test_analytic_factor_of_long_correlations(n, ratio):
+    """The truncated Taylor factor reproduces exp(-(d/L)^2) to rounding, with a small rank for long L."""
+    from ensemble_da.sampling import _taylor_factor, _taylor_rank
+    r = _taylor_rank(n, 1.0, ratio, n)
+    A = _taylor_factor(n, 1.0, ratio, r)
+    rows = np.unique(np.linspace(0, n - 1, min(n, 400)).astype(int))   # a subset of a long axis
+    C = A[rows] @ A[rows].T
+    assert np.abs(C - np.exp(-((np.subtract.outer(rows, rows) / ratio) ** 2))).max() < 1e-14
+    np.testing.assert_allclose(np.diag(C), 1.0, rtol=0, atol=1e-15)
+    assert r <= 45
+
+
 def test_embedding_size_is_checked_before_allocation():
-    with pytest.raises(ValueError, match='max_points'):                # a long axis, kernel far beyond it
-        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=1e9)
+    with pytest.raises(ValueError, match='max_points'):                # ~8.1e7 noise points, nothing allocated
+        GaussianSampler.from_grid((9000, 9000), std=1.0, spacing=1.0, correlation_length=1.0)
     with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=2000)
+        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=1000)
 
 
 def test_long_correlation_on_a_multi_axis_grid():
-    """128 x 128 with L = 1000 steps: the circulant embedding would need ~1.5e8 points per member; dense
-    axis factors sample it exactly."""
-    s = GaussianSampler.from_grid((128, 128), std=1.0, spacing=1.0, correlation_length=1000.0)
-    assert s._noise_size == 128 * 128 and s.sample(3, rng=1).shape == (128 * 128, 3)
+    """128 x 128 and 1025 x 1025 with L = 1000-2000 steps: embeddings would need ~1e8 points per member; the
+    analytic factors need a few columns per axis, with no threshold on the axis length."""
+    for shape, L in (((128, 128), 1000.0), ((1025, 1025), 2000.0)):
+        s = GaussianSampler.from_grid(shape, std=1.0, spacing=1.0, correlation_length=L)
+        assert s._noise_size < 200 and s.sample(2, rng=1).shape == (shape[0] * shape[1], 2)
     small = GaussianSampler.from_grid((7, 6), std=1.0, spacing=1.0, correlation_length=(1000.0, 2.0))
     assert _rel(operator_covariance(small), kernel(grid_points((7, 6), 1.0), 1.0, (1000.0, 2.0))) < 1e-12
 
@@ -295,8 +310,10 @@ def test_log_normal_in_log_space_and_exact_unperturbed_components():
 
 
 def test_negative_variance_is_not_rounding():
-    with pytest.raises(ValueError, match='positive semi-definite'):
+    with pytest.raises(ValueError, match='negative variance'):
         GaussianSampler.from_covariance(np.diag([1.0, -5e-11]))
+    with pytest.raises(ValueError, match='positive semi-definite'):
+        GaussianSampler.from_covariance([[1.0, 1.0 + 1e-9], [1.0 + 1e-9, 1.0]])      # correlation above 1
 
 
 def test_parameter_domains():
@@ -309,3 +326,27 @@ def test_parameter_domains():
         generate_trajectory(np.zeros((1, 1)), [0.0], 3, sampler=s, tau=-1.0)
     with pytest.raises(ValueError, match='positive'):
         gaussian_covariance(np.arange(3.0), std=1.0, correlation_length=-1.0)
+
+
+
+def test_covariance_checks_do_not_depend_on_units():
+    with pytest.raises(ValueError, match='negative variance'):
+        GaussianSampler.from_covariance(np.diag([1e20, -1.0]))             # -1 is no rounding of 1e20
+    B = np.diag([1e20, 1.0, 1.0])
+    B[1, 2], B[2, 1] = 0.5, 0.4                                            # asymmetric block of small components
+    with pytest.raises(ValueError, match='symmetric'):
+        GaussianSampler.from_covariance(B)
+    with pytest.raises(ValueError, match='zero variance'):
+        GaussianSampler.from_covariance([[0.0, 0.1], [0.1, 1.0]])
+    corr = np.array([[1.0, 0.6, 0.2], [0.6, 1.0, 0.3], [0.2, 0.3, 1.0]])
+    scale = np.array([1e10, 1.0, 1e-10])                                  # components in very different units
+    s = GaussianSampler.from_covariance(corr * np.outer(scale, scale))
+    np.testing.assert_allclose(operator_covariance(s) / np.outer(scale, scale), corr, rtol=0, atol=1e-14)
+
+
+def test_infinite_spatial_parameters_are_rejected():
+    for build in (lambda: GaussianSampler.from_grid(4, std=1.0, spacing=1.0, correlation_length=np.inf),
+                  lambda: GaussianSampler.from_std([1.0, np.inf]),
+                  lambda: gaussian_covariance(np.arange(3.0), std=1.0, correlation_length=np.inf)):
+        with pytest.raises(ValueError, match='finite'):
+            build()
