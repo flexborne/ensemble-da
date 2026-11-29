@@ -139,16 +139,18 @@ Xf = generate_ensemble(forecast_state, 50, sampler=sampler, transform='log', rng
 X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, transform='log', rng=42)
 ```
 
-- **The generator** `GaussianSampler` draws $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance
-  $A A^\top$; $A$ comes from `from_std` (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
-  (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
-  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$) by one
+- **The generator** `GaussianSampler` draws, by default, independent members $E = A\,\Xi$,
+  $\Xi \sim N(0, I)$, with covariance $A A^\top$; $A$ comes from `from_std` (independent), `from_covariance`
+  (any symmetric positive semi-definite matrix), `from_factor` (low-rank or multivariate models),
+  `from_coordinates` and `from_grid` (Gaussian correlation $\exp(-\sum_a (d_a/L_a)^2)$). A grid is
+  sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$) by one
   spectral representation, positive semi-definite by construction: the square root of the periodized
   kernel's spectrum (periodic axes on the circle itself, open axes on an embedding of n − 1 + 6.06 L/h
   points), applied by FFT or — when long correlations concentrate the spectrum in a few harmonics — as
   the equivalent factor of those harmonics, whichever takes fewer operations. Each element of an axis
   correlation is within a few machine epsilons: the periodization (≤ ε on open axes), the dropped
-  harmonics (≤ ε) and rounding. Nothing is fitted to the sample.
+  harmonics (≤ ε) and rounding. Nothing is fitted to the sample (the optional improved sampling below
+  transforms a larger sample; `variance` stays the diagonal of the target covariance $A A^\top$).
 - **Improved sampling** (Evensen 2004): `oversample=β` in `sample` and `generate_ensemble` draws βM
   independent members and gives their M − 1 leading singular modes to the M members by a uniformly random
   rotation with zero mean. The ensemble mean is then exact and the covariance carries less sampling noise;

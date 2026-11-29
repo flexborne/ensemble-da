@@ -2,8 +2,10 @@
 
 The user states the error model explicitly: standard deviations, a covariance or its factor, a
 Gaussian correlation over coordinates or over a regular grid, and an AR(1) correlation in time.
-Every sampler draws E = A Xi with Xi ~ N(0, I), so E has covariance A A^T; nothing is fitted to
-the sample afterwards. Forecast models stay outside the package.
+By default every sampler draws independent members E = A Xi with Xi ~ N(0, I), so E has covariance
+A A^T and nothing is fitted to the sample afterwards. The optional improved sampling (Evensen 2004)
+transforms a larger sample instead: its leading modes, with an exact zero mean. Forecast models stay
+outside the package.
 """
 from __future__ import annotations
 
@@ -150,7 +152,9 @@ def _axis_operator(a, d, n, spacing, length, periodic):
 
 
 class GaussianSampler:
-    """Zero-mean Gaussian perturbations E = A Xi, Xi ~ N(0, I), with covariance A A^T.
+    """Zero-mean perturbations for the target covariance A A^T: by default independent Gaussian members
+    E = A Xi, Xi ~ N(0, I); with `oversample`, the improved sampling of `sample` (members that are no
+    longer independent and whose ensemble covariance is that of the leading modes of a larger sample).
 
     Built once from the error model by one of the from_* constructors (the factor or the grid spectra
     are prepared there) and reused for every call of `sample`. __init__ is internal: it trusts that
@@ -169,7 +173,8 @@ class GaussianSampler:
 
     @property
     def variance(self) -> np.ndarray:
-        """Diagonal of the covariance, (n,)."""
+        """Diagonal of the target covariance A A^T, (n,); not the sample variance of a generated ensemble
+        (in particular not of an improved-sampling ensemble, whose covariance is truncated)."""
         return self._variance
 
     def sample(self, n_members, *, rng=None, oversample=None) -> np.ndarray:
