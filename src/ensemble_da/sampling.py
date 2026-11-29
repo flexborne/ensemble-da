@@ -7,7 +7,7 @@ the sample afterwards. Forecast models stay outside the package.
 """
 from __future__ import annotations
 
-from math import ceil, log, prod, sqrt
+from math import ceil, log1p, prod, sqrt
 from operator import index
 
 import numpy as np
@@ -20,7 +20,7 @@ from .transform import check_transform
 
 LOG_CENTERS = ('median', 'mean')
 EPS = np.finfo(float).eps
-DECAY = sqrt(-log(EPS))     # exp(-(d/L)^2) < machine epsilon beyond DECAY correlation lengths (about 6.0)
+DECAY = sqrt(log1p(2 / EPS))  # about 6.06: Gaussian tails beyond it sum below eps, 2 e^-D^2 / (1 - e^-D^2) = eps
 MAX_WORK_VALUES = 2 ** 26   # resource limit: white-noise values per block of members, and the default
                             # largest grid noise per member (512 MiB of float64; FFT peaks ~3x that)
 DENSE_AXIS_POINTS = 1024    # open grid axes up to this length get a dense factor (its eigh takes < 1 s)
@@ -97,25 +97,24 @@ def _axis_operator(a, d, n, spacing, length, periodic, P):
 
 
 def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
-    """Eigenvalues 0..P//2 (the rest mirror them) of the symmetric circulant matrix whose leading n x n block
-    is the unit-variance
-    Gaussian correlation exp(-(d/L)^2) on n points of the axis (Dietrich & Newsam 1997); periodic axes
-    use the periodized Gaussian of period n * spacing."""
+    """Eigenvalues 0..P//2 (the rest mirror them) of the symmetric circulant matrix of one FFT axis.
+
+    Periodic axis (P = n): the periodized Gaussian of period n * spacing, its eigenvalues summed directly
+    (Poisson), w_q = sum_m exp(-(pi s (q/n + m))^2) with s = L / spacing, normalized to unit variance -
+    non-negative by construction. For s <= 1/DECAY the off-diagonal correlations sum below eps and the
+    spectrum is the identity's. Open axis: the Gaussian correlation embedded in P >= 2(n - 1) points
+    (Dietrich & Newsam 1997), rounding-level negative eigenvalues cleared."""
     if n == 1:
         return np.ones(1)
-    if periodic and length <= n * spacing:          # sum over a few images
-        j = np.arange(n)
-        images = ceil(DECAY * length / (n * spacing)) + 1
-        row = sum(np.exp(-(((j + k * n) * spacing / length) ** 2)) for k in range(-images, images + 1))
-        lam = fft.rfft(row / row[0]).real
-    elif periodic:                                  # Poisson sum over a few frequencies k = q (mod n)
-        m = 1 + ceil(DECAY * n * spacing / (np.pi * length))
-        k = np.arange(-m, m + 1)
-        lam = np.bincount(k % n, weights=np.exp(-((np.pi * length * k / (n * spacing)) ** 2)), minlength=n)
-        lam = (lam * (n / lam.sum()))[:n // 2 + 1]
-    else:
-        j = np.arange(P)
-        lam = fft.rfft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
+    if periodic:
+        s = length / spacing
+        if s <= 1 / DECAY:
+            return np.ones(n // 2 + 1)
+        q, terms = fft.fftfreq(n), ceil(0.5 + DECAY / (np.pi * s))
+        w = sum(np.exp(-((np.pi * s * (q + m)) ** 2)) for m in range(-terms, terms + 1))
+        return (w * (n / w.sum()))[:n // 2 + 1]
+    j = np.arange(P)
+    lam = fft.rfft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
     return _nonnegative(lam, P, 'circulant embedding')
 
 
