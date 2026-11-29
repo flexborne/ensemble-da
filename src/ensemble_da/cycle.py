@@ -3,8 +3,8 @@
 The forecast model stays outside the package; a cycle receives a callable
     forecast(ensemble, t_from, t_to) -> ensemble.
 run_sequential: the sequential filter and fixed-lag smoother, every observation group used once.
-run_cycle (legacy, kept to reproduce earlier results): symmetric +/- window analyses; overlapping
-windows reuse observations and the next forecast starts from the windowed analysis.
+run_cycle: symmetric +/- window analyses (noda, filter, smoother); overlapping windows reuse
+observations and the next forecast starts from the windowed analysis.
 """
 from __future__ import annotations
 
@@ -86,10 +86,10 @@ def plan_cycle(mode, times, window=0.0) -> list:
 
 def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter', window=0.0,
               localization=None, transform='none', perturb=True, rng=None) -> CycleResult:
-    """Legacy symmetric-window cycle, kept to reproduce earlier results; use run_sequential instead.
+    """Run a symmetric-window cycle with an external forecast model.
 
-    Overlapping windows reuse each observation in several analyses, and a forecast after a window
-    analysis has already seen the observations of the time it reaches.
+    Overlapping smoother windows reuse each observation in several analyses, and a forecast after a
+    window analysis has already seen the observations of the time it reaches.
 
     forecast         : callable(ensemble (n, M), t_from, t_to) -> ensemble (n, M).
     initial_ensemble : (n, M) ensemble at times[0].

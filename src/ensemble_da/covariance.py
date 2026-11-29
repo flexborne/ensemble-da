@@ -84,8 +84,7 @@ class Localization:
                 raise ValueError('pass components: no per-component coordinates to infer n from')
             components = np.arange(n)
         comp = np.asarray(components, dtype=int)
-        same = np.eye(comp.size, dtype=bool) if times is None else None    # untimed repeats: other times
-        return self._factors(comp, comp, times, times, same)
+        return self._factors(comp, comp, times, times, np.eye(comp.size, dtype=bool))   # decoupled: diagonal only
 
     def block(self, rows, cols, row_times=None, col_times=None) -> np.ndarray:
         """Localization factors between (component, time) rows and columns, (len(rows), len(cols));

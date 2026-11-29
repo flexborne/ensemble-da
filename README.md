@@ -113,8 +113,7 @@ forecasts; `smoothed` states are retrospective estimates. No observations (`{}`)
 A state at s is updated by the observations at t when t − s ≤ `lag`, compared as given in floating
 point (`lag=0` is the filter for any times; give decimal lags a margin, e.g. `0.3 + 1e-9`).
 
-`run_cycle` is the legacy symmetric-window scheme, kept to reproduce earlier results; use
-`run_sequential` for new work. Modes `noda`, `filter` and `smoother` (each time
+`run_cycle` is the symmetric-window scheme: modes `noda`, `filter` and `smoother` (each time
 analysed with the observations within ± `window`, the next forecast seeded from that analysis).
 Overlapping windows reuse observations, and a forecast after a window analysis has already seen
 the observations of the time it reaches; every time but the last is analysed. `plan_cycle` returns
