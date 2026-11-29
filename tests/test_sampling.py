@@ -47,10 +47,13 @@ def _matrices():
             'repeated point': gaussian_covariance(x, std=1.0, correlation_length=0.8)}
 
 
-@pytest.mark.parametrize('name', list(_matrices()))
+MATRICES = _matrices()
+
+
+@pytest.mark.parametrize('name', list(MATRICES))
 @pytest.mark.parametrize('scale', [1e-12, 1.0, 1e12])
 def test_covariance_factor_reproduces_the_matrix(name, scale):
-    B = _matrices()[name] * scale
+    B = MATRICES[name] * scale
     s = GaussianSampler.from_covariance(B)
     assert _rel(operator_covariance(s), B) < 1e-12
     np.testing.assert_allclose(s.variance, np.diag(B), rtol=1e-12)
@@ -218,11 +221,11 @@ def test_embedding_size_is_checked_before_allocation():
 
 
 def test_blocks_of_members_do_not_change_the_sample(monkeypatch):
-    import ensemble_da.sampling as sampling
+    from ensemble_da import sampling
     s = GaussianSampler.from_grid((6, 5), std=1.0, spacing=1.0, correlation_length=2.0, periodic=(True, False))
     whole = s.sample(7, rng=21)
-    monkeypatch.setattr(sampling, 'CHUNK', 1)                      # one member per block
-    assert np.allclose(s.sample(7, rng=21), whole, rtol=0, atol=1e-14)    # same noise; FFT batching rounds
+    monkeypatch.setattr(sampling, 'MAX_NOISE_VALUES_PER_BLOCK', 1)                    # one member per block
+    np.testing.assert_allclose(s.sample(7, rng=21), whole, rtol=0, atol=1e-14)    # same noise; FFT batching rounds
 
 
 def test_coordinate_axes_and_positive_lengths_are_required():
@@ -230,3 +233,27 @@ def test_coordinate_axes_and_positive_lengths_are_required():
         gaussian_covariance(np.arange(4.0), std=1.0, correlation_length=[1.0, 2.0])
     with pytest.raises(ValueError, match='positive'):
         GaussianSampler.from_grid(5, std=1.0, spacing=1.0, correlation_length=0.0)
+
+
+
+def test_standard_deviations_are_owned_and_non_negative():
+    std = np.array([0.5, 1.0])
+    s = GaussianSampler.from_std(std)
+    std[0] = 9.0                                                       # the sampler keeps its own copy
+    np.testing.assert_array_equal(s.variance, [0.25, 1.0])
+    for build in (lambda: GaussianSampler.from_std([0.1, -0.1]),
+                  lambda: gaussian_covariance([0.0, 1.0], std=[1.0, -1.0], correlation_length=1.0),
+                  lambda: GaussianSampler.from_grid(2, std=[1.0, -1.0], spacing=1.0, correlation_length=1.0)):
+        with pytest.raises(ValueError, match='non-negative'):
+            build()
+    with pytest.raises(TypeError):                                     # 10.9 points is not a grid size
+        GaussianSampler.from_grid(10.9, std=1.0, spacing=1.0, correlation_length=1.0)
+
+
+def test_ar1_and_trajectory_domains():
+    prev, new = np.array([1.0, -2.0]), np.array([0.5, 0.5])
+    np.testing.assert_array_equal(ar1_step(prev, new, dt=0.0, tau=0.0), prev)    # no time passes
+    with pytest.raises(ValueError, match='non-negative'):
+        ar1_step(prev, new, dt=-0.1, tau=1.0)
+    with pytest.raises(ValueError, match='states for'):
+        generate_trajectory(np.zeros((3, 2)), [0.0, 1.0], 4, sampler=GaussianSampler.from_std([1.0, 1.0]), tau=1.0)

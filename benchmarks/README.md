@@ -84,4 +84,5 @@ python benchmarks/benchmark_sampling.py        # -> results/sampling.{json,csv}
 ```
 
 Same protocol as above (single BLAS thread by default, interleaved stages, samples of >= 5 ms),
-with 10 samples per stage and 1 warm-up call.
+with 10 samples per stage and 1 warm-up call. Both timing scripts share the command line, the thread
+pinning and the measurement in [timing.py](timing.py).

@@ -10,22 +10,25 @@ sample            : state (n,) and one error model -> forecast (n, M), ready for
 sample-trajectory : states (T, n), times (T,) and one error model -> forecasts (T, n, M), times.
 Error models (exactly one): std; covariance; factor; coordinates + std + correlation_length; or
 shape + spacing + std + correlation_length (+ periodic).
-Outputs: <output>.npz and <output>.json (diagnostics or generation settings).
+Outputs: <output>.npz and <output>.json (diagnostics or generation settings; non-finite numbers are
+written as the strings "nan", "inf", "-inf", so the JSON stays standard).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
 import numpy as np
 
 from . import __version__
-from .assimilate import TRANSFORMS, assimilate, assimilate_window
+from .assimilate import assimilate, assimilate_window
 from .covariance import Localization
 from .observations import Observations
 from .sampling import LOG_CENTERS, GaussianSampler, generate_ensemble, generate_trajectory
+from .transform import TRANSFORMS
 
 ERROR_MODELS = {'factor': {'factor'}, 'covariance': {'covariance'},           # model -> its keys; else 'std'
                 'coordinates': {'coordinates', 'std', 'correlation_length'},
@@ -40,13 +43,14 @@ def _write(args, arrays, info) -> int:
     if npz.resolve() == Path(args.input).resolve():
         raise ValueError(f'output {npz} would overwrite the input')
     np.savez(npz, **arrays)
-    js.write_text(json.dumps(info, indent=2))
+    finite = {k: str(v) if isinstance(v, float) and not math.isfinite(v) else v for k, v in info.items()}
+    js.write_text(json.dumps(finite, indent=2, allow_nan=False))
     print(f'{", ".join(arrays)} written to {npz} ({js})')
     return 0
 
 
 def _sampler(data, n):
-    models = [k for k in ('factor', 'covariance', 'coordinates', 'shape') if k in data]
+    models = [k for k in ERROR_MODELS if k != 'std' and k in data]
     if len(models) > 1:
         raise ValueError(f'give exactly one error model, got {models}')
     model = models[0] if models else 'std'
@@ -114,16 +118,17 @@ def _cmd_assimilate(args) -> int:
 def _cmd_assimilate_window(args) -> int:
     with np.load(args.input) as data:
         forecasts, times = data['forecasts'], data['times']
-        target = int(data['target_index']) % len(times)
+        target = range(len(times))[int(data['target_index'])]       # Python indexing: -1 is the last time
         values, indices, offsets = data['observations'], data['observation_indices'], data['offsets']
         blocks = data['covariance_blocks']
         sizes = np.diff(offsets)
         if (offsets.size != len(times) + 1 or offsets[0] != 0 or offsets[-1] != values.size
                 or blocks.size != np.sum(sizes ** 2)):
             raise ValueError('offsets must be T + 1 entries from 0 to p_total, covariance_blocks sum(p_k^2) values')
-        ends = np.cumsum(sizes ** 2)
-        obs = [Observations(values[a:b], indices[a:b], blocks[e - p * p:e].reshape(p, p))
-               for a, b, p, e in zip(offsets[:-1], offsets[1:], sizes, ends)]
+        cut = offsets[1:-1]
+        obs = [Observations(y, i, R.reshape(p, p)) for y, i, R, p in
+               zip(np.split(values, cut), np.split(indices, cut), np.split(blocks, np.cumsum(sizes ** 2)[:-1]), sizes,
+                   strict=True)]
         fields = {k: data[k].item() if data[k].ndim == 0 else data[k] for k in LOCALIZATION_FIELDS if k in data}
     order = [k for k in range(len(times)) if k != target] + [target]          # the target time last
     result = assimilate_window([forecasts[k] for k in order], [obs[k] for k in order], times[order],
@@ -165,6 +170,6 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (ValueError, KeyError, OSError) as exc:          # LinAlgError is a ValueError
+    except (ValueError, KeyError, IndexError, OSError) as exc:          # LinAlgError is a ValueError
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1

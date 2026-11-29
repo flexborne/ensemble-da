@@ -168,7 +168,8 @@ ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0
   `std` + `correlation_length` (+ `periodic`). `sample` записує `forecast`, готовий для `assimilate`.
 
 Кожна команда записує `<output>.npz` і `<output>.json` (діагностику або параметри генерації з
-seed; без `--seed` записується фактично взята ентропія). Послідовний цикл потребує прогнозної
+seed; без `--seed` записується фактично взята ентропія; нескінченні значення та NaN записуються
+рядками `"nan"`, `"inf"`, `"-inf"`). `target_index` має семантику індексу Python (`-1` — останній момент). Послідовний цикл потребує прогнозної
 моделі й лишається в Python API.
 
 ## Відтворення експериментів

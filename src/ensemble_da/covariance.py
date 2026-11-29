@@ -8,13 +8,27 @@ from scipy.spatial.distance import cdist
 
 EARTH_RADIUS_M = 6_371_000.0
 METRICS = ('euclidean', 'great_circle')
+SYMMETRY_TOLERANCE = 1e-10   # relative asymmetry of a covariance accepted as rounding of its assembly
+
+
+def anomalies(X) -> np.ndarray:
+    """Ensemble deviations from the ensemble mean, X (n, M) -> (n, M)."""
+    X = np.asarray(X, dtype=float)
+    return X - X.mean(axis=1, keepdims=True)
 
 
 def estimate_covariance(X) -> np.ndarray:
     """Sample covariance of an ensemble X (n, M): rows are state components, 1/(M-1) normalization."""
-    X = np.asarray(X, dtype=float)
-    A = X - X.mean(axis=1, keepdims=True)
-    return A @ A.T / (X.shape[1] - 1)
+    A = anomalies(X)
+    return A @ A.T / (A.shape[1] - 1)
+
+
+def check_symmetric(B, name='covariance') -> np.ndarray:
+    """B as a float array, symmetrized; an asymmetric B would be read through one triangle silently."""
+    B = np.asarray(B, dtype=float)
+    if np.abs(B - B.T).max(initial=0.0) > SYMMETRY_TOLERANCE * np.abs(B).max(initial=0.0):
+        raise ValueError(f'{name} must be symmetric')
+    return (B + B.T) / 2
 
 
 def great_circle_distance(a, b) -> np.ndarray:
@@ -86,10 +100,10 @@ class Localization:
             exponent += dist / self.horizontal_radius
         if self.vertical is not None and self.vertical_radius:
             z = np.asarray(self.vertical, dtype=float)
-            exponent += np.abs(z[r][:, None] - z[c][None, :]) / self.vertical_radius
+            exponent += np.abs(np.subtract.outer(z[r], z[c])) / self.vertical_radius
         timed = row_times is not None and col_times is not None
         if timed:
-            dt = np.abs(np.asarray(row_times, dtype=float)[:, None] - np.asarray(col_times, dtype=float)[None, :])
+            dt = np.abs(np.subtract.outer(np.asarray(row_times, dtype=float), np.asarray(col_times, dtype=float)))
             if self.time_radius:
                 exponent += dt / self.time_radius
         rho = np.exp(-exponent)

@@ -10,39 +10,21 @@ models, the sample variance against the target for all.
 """
 from __future__ import annotations
 
-import argparse
-import os
 import sys
+from pathlib import Path
 
-THREAD_VARS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
-               'BLIS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')
-
-
-def _parse(argv):
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('--threads', type=int, default=1, help='BLAS threads (default 1)')
-    p.add_argument('--repeats', type=int, default=10, help='timed samples per stage (default 10)')
-    p.add_argument('--warmup', type=int, default=1, help='untimed warm-up calls per stage (default 1)')
-    p.add_argument('--seed', type=int, default=0)
-    p.add_argument('--quick', action='store_true', help='small configurations, for smoke tests')
-    p.add_argument('--out', default=None, help='output path without extension')
-    return p.parse_args(argv)
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from timing import measure, parse_and_pin  # noqa: E402
 
 if __name__ == '__main__':                     # must happen before NumPy loads its BLAS
-    ARGS = _parse(sys.argv[1:])
-    for _var in THREAD_VARS:
-        os.environ[_var] = str(ARGS.threads)
+    ARGS = parse_and_pin(__doc__.splitlines()[0], repeats=10, warmup=1)
 
 import csv  # noqa: E402
 import json  # noqa: E402
 import tracemalloc  # noqa: E402
-from pathlib import Path  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from benchmark_analysis import _measure  # noqa: E402
 from environment import environment  # noqa: E402
 
 from ensemble_da import GaussianSampler, gaussian_covariance, generate_trajectory  # noqa: E402
@@ -96,7 +78,7 @@ def run_config(label, n, M, build, T, args):
     else:
         draw = lambda: sampler.sample(M, rng=args.seed)  # noqa: E731
     E, sample_bytes = _peak(draw)
-    timings = _measure({'prepare': build, 'sample': draw}, args.repeats, args.warmup)
+    timings = measure({'prepare': build, 'sample': draw}, args.repeats, args.warmup)
     r = {'config': label, 'n': n, 'M': M, 'T': T, 'noise_per_member': sampler._noise_size,
          'timings': timings, 'peak_bytes': {'prepare': prep_bytes, 'sample': sample_bytes},
          'output_bytes': int(E.nbytes), 'variance_ratio': float(np.mean(E ** 2) / np.mean(sampler.variance))}

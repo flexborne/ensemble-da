@@ -168,7 +168,8 @@ ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0
   `std` + `correlation_length` (+ `periodic`). `sample` writes `forecast`, ready for `assimilate`.
 
 Each command writes `<output>.npz` and `<output>.json` (diagnostics, or the generation settings
-with the seed; without `--seed` the drawn entropy is recorded). The sequential cycle needs a forecast
+with the seed; without `--seed` the drawn entropy is recorded; non-finite numbers are written as the
+strings `"nan"`, `"inf"`, `"-inf"`). `target_index` follows Python indexing (`-1` is the last time). The sequential cycle needs a forecast
 model and stays in the Python API.
 
 ## Reproducing the experiments

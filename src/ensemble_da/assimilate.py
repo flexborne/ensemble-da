@@ -10,8 +10,7 @@ from .analysis import analysis_update, apply_operator
 from .covariance import Localization, estimate_covariance
 from .observations import perturbed_observations
 from .state import build_window_state
-
-TRANSFORMS = ('none', 'log')
+from .transform import check_transform, to_log
 
 
 @dataclass
@@ -20,14 +19,6 @@ class AssimilationResult:
 
     analysis: np.ndarray
     diagnostics: dict
-
-
-def _log(X) -> np.ndarray:
-    """Natural log of a positive, log-normally distributed quantity."""
-    X = np.asarray(X, dtype=float)
-    if not np.all(np.isfinite(X) & (X > 0)):
-        raise ValueError("transform='log' needs finite positive forecast and observation values")
-    return np.log(X)
 
 
 def _rms(v) -> float:
@@ -62,16 +53,15 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
     perturb, rng           : stochastic EnKF perturbations y + N(0, R); rng is a Generator or a seed.
     Diagnostics (analysis space): innovation and residual RMS of the ensemble mean, spreads, sizes.
     """
-    if transform not in TRANSFORMS:
-        raise ValueError(f'transform must be one of {TRANSFORMS} (got {transform!r})')
+    check_transform(transform)
     Xf = np.asarray(forecast_ensemble, dtype=float)
     y = np.asarray(observations, dtype=float).ravel()
     H = np.asarray(observation_operator)
-    Zf = _log(Xf) if transform == 'log' else Xf
+    Zf = to_log(Xf) if transform == 'log' else Xf
     if y.size == 0:                                   # nothing to assimilate
         return AssimilationResult(analysis=Xf.copy(), diagnostics=_diagnostics(Zf, Zf, y, H))
 
-    z = _log(y) if transform == 'log' else y
+    z = to_log(y) if transform == 'log' else y
     B = estimate_covariance(Zf)
     if localization is not None:
         B = B * (localization.matrix() if isinstance(localization, Localization) else np.asarray(localization))

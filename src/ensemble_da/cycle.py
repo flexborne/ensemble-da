@@ -14,8 +14,10 @@ from itertools import pairwise
 import numpy as np
 
 from .analysis import solve_innovation
-from .assimilate import TRANSFORMS, _diagnostics, _log, assimilate_window
-from .observations import Observations, perturbed_observations
+from .assimilate import _diagnostics, assimilate_window
+from .covariance import anomalies
+from .observations import Observations, check_indices, perturbed_observations
+from .transform import check_transform, to_log
 
 MODES = ('noda', 'filter', 'smoother')
 
@@ -36,9 +38,9 @@ class CycleResult:
     forecasts: dict = field(default_factory=dict)   # time -> latest forecast (times[0]: initial ensemble)
 
 
-def _time_tolerance(times) -> float:
-    """Rounding allowance for comparing time differences with a window or lag (large times too)."""
-    return 1e-9 + 16 * np.spacing(np.abs(np.asarray(times, dtype=float)).max())
+def _rounding(times) -> float:
+    """Rounding of differences of these times: 16 units in the last place of the largest one."""
+    return 16 * np.spacing(np.abs(np.asarray(times, dtype=float)).max())
 
 
 def _check_times(times, observations, minimum) -> list:
@@ -54,10 +56,10 @@ def _check_times(times, observations, minimum) -> list:
 def derive_windows(times, window):
     """0-based inclusive (first, last) indices of the times lying within +/- window of each time."""
     t = np.asarray(times, dtype=float)
-    tol = _time_tolerance(t)
-    first = [int(np.flatnonzero(t >= ti - window - tol)[0]) for ti in t]
-    last = [int(np.flatnonzero(t <= ti + window + tol)[-1]) for ti in t]
-    return first, last
+    tol = 1e-9 + _rounding(t)                         # the window cycle's allowance, kept for compatibility
+    first = np.searchsorted(t, t - window - tol, side='left')
+    last = np.searchsorted(t, t + window + tol, side='right') - 1
+    return first.tolist(), last.tolist()
 
 
 def plan_cycle(mode, times, window=0.0) -> list:
@@ -150,11 +152,12 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     transform    : 'none', or 'log' for a positive state analysed as log-normal (encode mixed states
                    yourself and use 'none').
     """
-    if transform not in TRANSFORMS:
-        raise ValueError(f'transform must be one of {TRANSFORMS} (got {transform!r})')
+    check_transform(transform)
+    if not lag >= 0:                                  # NaN would never drop a state: a silent full smoother
+        raise ValueError(f'lag must be >= 0 (got {lag})')
     times = _check_times(times, observations, minimum=1)
-    to_space, from_space = (_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
-    reach = lag + _time_tolerance(times)
+    to_space, from_space = (to_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
+    reach = lag + _rounding(times)                    # lag = 0 is the filter at any time scale
     rng = np.random.default_rng(rng)
     result = SequentialResult()
     buffer = {}                                       # time -> analysis-space state still within lag
@@ -165,16 +168,19 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
             if X.shape != result.forecasts[times[0]].shape:
                 raise ValueError(f'forecast returned shape {X.shape}, expected {result.forecasts[times[0]].shape}')
         result.forecasts[t] = X
-        for s in [s for s in buffer if t - s > reach]:
-            result.smoothed[s] = from_space(buffer.pop(s))
+        while buffer and t - next(iter(buffer)) > reach:      # insertion order is time order
+            oldest = next(iter(buffer))
+            result.smoothed[oldest] = from_space(buffer.pop(oldest))
         buffer[t] = Zf = to_space(X)
         obs = observations.get(t)
         if obs is not None and obs.values.size:
-            idx, z, R = obs.indices, (_log(obs.values) if transform == 'log' else obs.values), obs.covariance
-            D = (Zf - Zf.mean(axis=1, keepdims=True))[idx]
-            C_now = _cross_covariance(Zf, t, D, idx, t, localization)
+            idx, z, R = check_indices(obs.indices, Zf.shape[0]), obs.values, obs.covariance
+            z = to_log(z) if transform == 'log' else z
+            A = anomalies(Zf)
+            D = A[idx]
+            C_now = _cross_covariance(A, t, D, idx, t, localization)
             U = solve_innovation(C_now[idx] + R, perturbed_observations(z, R, Zf.shape[1], rng) - Zf[idx])
-            buffer = {s: Z + (C_now if s == t else _cross_covariance(Z, s, D, idx, t, localization)) @ U
+            buffer = {s: Z + (C_now if s == t else _cross_covariance(anomalies(Z), s, D, idx, t, localization)) @ U
                       for s, Z in buffer.items()}
             result.diagnostics[t] = _diagnostics(Zf, buffer[t], z, idx)
         result.filtered[t] = from_space(buffer[t])
@@ -182,11 +188,11 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     return result
 
 
-def _cross_covariance(Z, time, D, obs_indices, obs_time, localization) -> np.ndarray:
-    """Localized ensemble covariance (n, p) between a state Z (n, M) at `time` and the observed
-    forecast anomalies D (p, M) at `obs_time`."""
-    C = (Z - Z.mean(axis=1, keepdims=True)) @ D.T / (D.shape[1] - 1)
+def _cross_covariance(A, time, D, obs_indices, obs_time, localization) -> np.ndarray:
+    """Localized ensemble covariance (n, p) between a state with anomalies A (n, M) at `time` and the
+    observed forecast anomalies D (p, M) at `obs_time`."""
+    C = A @ D.T / (D.shape[1] - 1)
     if localization is None:
         return C
-    n = Z.shape[0]
+    n = A.shape[0]
     return C * localization.block(np.arange(n), obs_indices, np.full(n, time), np.full(len(obs_indices), obs_time))

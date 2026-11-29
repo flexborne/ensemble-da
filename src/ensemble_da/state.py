@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .observations import check_indices
+
 
 @dataclass(frozen=True, eq=False)
 class WindowState:
@@ -40,9 +42,7 @@ def build_window_state(ensembles, observed) -> WindowState:
     blocks, component, time_index, obs_rows = [], [], [], []
     offset = 0
     for k, (ens, idx) in enumerate(zip(ensembles, observed)):
-        idx = np.asarray(idx, dtype=int).ravel()
-        if idx.size and (idx.min() < 0 or idx.max() >= n):
-            raise ValueError(f'observed index out of range 0..{n - 1} at window time {k}')
+        idx = check_indices(idx, n)
         rows = np.arange(n) if k == len(ensembles) - 1 else np.unique(idx)
         blocks.append(ens[rows])
         component.append(rows)

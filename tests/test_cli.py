@@ -144,3 +144,16 @@ def test_inconsistent_inputs_are_rejected(tmp_path, capsys):
         np.savez(tmp_path / f'w{index}.npz', target_index=index, offsets=[0, 1, 2], **case)
         assert _run('assimilate-window', tmp_path / f'w{index}.npz', '-o', tmp_path / f'r{index}', '--seed', 3) == 0
     assert json.loads((tmp_path / 'r-1.json').read_text()) == json.loads((tmp_path / 'r1.json').read_text())
+
+
+
+def test_target_out_of_range_and_standard_json(tmp_path):
+    X = np.ones((2, 4, 3)) + np.random.default_rng(0).standard_normal((2, 4, 3))
+    case = dict(forecasts=X, times=[0.0, 1.0], observations=[1.0, 1.2], observation_indices=[0, 1],
+                covariance_blocks=[0.1, 0.1], offsets=[0, 1, 2])
+    np.savez(tmp_path / 'far.npz', target_index=2, **case)
+    assert _run('assimilate-window', tmp_path / 'far.npz', '-o', tmp_path / 'f') == 1
+    np.savez(tmp_path / 'traj.npz', states=np.zeros((2, 3)), times=[0.0, 1.0], std=0.1)
+    assert _run('sample-trajectory', tmp_path / 'traj.npz', '-o', tmp_path / 't', '--members', 2, '--tau', 'inf') == 0
+    text = (tmp_path / 't.json').read_text()
+    assert json.loads(text)['tau'] == 'inf' and 'Infinity' not in text

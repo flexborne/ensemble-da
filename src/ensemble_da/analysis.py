@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
+from .observations import check_indices, check_observation_covariance
+
 
 def apply_operator(H, X):
     """H X for an observation operator given as observed state indices (p,) or a (p, n) matrix."""
@@ -29,18 +31,15 @@ def analysis_update(B, H, Y, R, Xf):
     Xf : (n, M) forecast ensemble.  Returns Xa, (n, M).
     """
     B = np.asarray(B, dtype=float)
-    R = np.asarray(R, dtype=float)
     Xf = np.asarray(Xf, dtype=float)
     Y = np.asarray(Y, dtype=float)
     Xf = Xf.reshape(-1, 1) if Xf.ndim == 1 else Xf
     Y = Y.reshape(-1, 1) if Y.ndim == 1 else Y
     n, p = Xf.shape[0], Y.shape[0]
-    if R.shape != (p, p):                            # a vector R would broadcast silently
-        raise ValueError(f'observation covariance must be ({p}, {p}), got {R.shape}')
+    R = check_observation_covariance(R, p)
     H = np.asarray(H)
     if H.ndim == 1:                                  # selection: observation k sees component H[k]
-        if H.size and (not np.issubdtype(H.dtype, np.integer) or H.min() < 0 or H.max() >= n):
-            raise ValueError(f'observation indices must be integers in 0..{n - 1}')
+        H = check_indices(H, n)
         BHt = B[:, H]
         S = B[np.ix_(H, H)] + R
     else:                                            # general linear observation operator

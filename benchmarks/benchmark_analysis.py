@@ -20,39 +20,20 @@ all stages are interleaved; each sample averages enough calls to last >= 5 ms. W
 """
 from __future__ import annotations
 
-import argparse
-import os
 import sys
+from pathlib import Path
 
-THREAD_VARS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
-               'BLIS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')
-
-
-def _parse(argv):
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument('--threads', type=int, default=1, help='BLAS threads (default 1)')
-    p.add_argument('--repeats', type=int, default=30, help='timed samples per stage (default 30)')
-    p.add_argument('--warmup', type=int, default=3, help='untimed warm-up calls per stage (default 3)')
-    p.add_argument('--seed', type=int, default=0)
-    p.add_argument('--quick', action='store_true', help='one small configuration, for smoke tests')
-    p.add_argument('--out', default=None, help='output path without extension')
-    return p.parse_args(argv)
-
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from timing import SAMPLE_SECONDS, measure, parse_and_pin  # noqa: E402
 
 if __name__ == '__main__':                     # must happen before NumPy loads its BLAS
-    ARGS = _parse(sys.argv[1:])
-    for _var in THREAD_VARS:
-        os.environ[_var] = str(ARGS.threads)
+    ARGS = parse_and_pin(__doc__.splitlines()[0], repeats=30, warmup=3)
 
 import csv  # noqa: E402
-import gc  # noqa: E402
 import json  # noqa: E402
-import time  # noqa: E402
-from pathlib import Path  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from baselines import state_space_cholesky  # noqa: E402
 from environment import environment  # noqa: E402
 from problems import (CORR_LENGTH, LOCALIZATION_RADIUS, TIME_RADIUS, TIME_STEP, background_covariance,  # noqa: E402
@@ -68,49 +49,6 @@ SMOOTHER_CONFIGS = [  # (n, p per window time, M, K)
     (320, 32, 24, 2), (320, 32, 24, 3), (640, 64, 24, 3),
 ]
 SOLVERS = {'obs_cholesky': analysis_update, 'state_cholesky': state_space_cholesky, 'state_lstsq': reference_analysis}
-SAMPLE_SECONDS = 0.005
-
-
-def _calls_per_sample(fn):
-    k = 1
-    while True:
-        t0 = time.perf_counter()
-        for _ in range(k):
-            fn()
-        if time.perf_counter() - t0 >= SAMPLE_SECONDS or k >= 4096:
-            return k
-        k *= 2
-
-
-def _measure(fns, repeats, warmup):
-    """Interleaved timing: every repeat takes one sample of each stage in turn."""
-    for fn in fns.values():
-        for _ in range(warmup):
-            fn()
-    calls = {name: _calls_per_sample(fn) for name, fn in fns.items()}
-    wall = {name: [] for name in fns}
-    cpu = {name: [] for name in fns}
-    gc.collect()
-    gc.disable()
-    try:
-        for _ in range(repeats):
-            for name, fn in fns.items():
-                c0, t0 = time.process_time(), time.perf_counter()
-                for _ in range(calls[name]):
-                    fn()
-                dt = time.perf_counter() - t0
-                wall[name].append(dt / calls[name])
-                cpu[name].append((time.process_time() - c0) / dt)
-    finally:
-        gc.enable()
-    stats = {}
-    for name, s in wall.items():
-        s = np.asarray(s)
-        stats[name] = {'median_s': float(np.median(s)), 'p25_s': float(np.percentile(s, 25)),
-                       'p75_s': float(np.percentile(s, 75)), 'min_s': float(s.min()), 'max_s': float(s.max()),
-                       'repeats': repeats, 'calls_per_sample': calls[name],
-                       'cpu_wall_ratio': float(np.median(cpu[name]))}
-    return stats
 
 
 def run_config(prob, args):
@@ -125,7 +63,7 @@ def run_config(prob, args):
     for name, solve in SOLVERS.items():
         fns[f'solve/{name}'] = lambda solve=solve: solve(*args_of(B))
         fns[f'full/{name}'] = lambda solve=solve: solve(*args_of(background_covariance(prob)))
-    timings = _measure(fns, args.repeats, args.warmup)
+    timings = measure(fns, args.repeats, args.warmup)
     speedup = {stage: {name: timings[f'{stage}/{name}']['median_s'] / timings[f'{stage}/obs_cholesky']['median_s']
                        for name in ('state_cholesky', 'state_lstsq')} for stage in ('solve', 'full')}
     max_abs_diff = {name: float(np.abs(a - ref).max()) for name, a in analyses.items() if name != 'obs_cholesky'}

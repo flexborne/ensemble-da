@@ -5,6 +5,25 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .covariance import check_symmetric
+
+
+def check_indices(indices, n=None) -> np.ndarray:
+    """Observed state indices as a flat integer array; with n, each must lie in 0..n-1. Fractional
+    values are not truncated and negative ones would select from the end silently, so both fail."""
+    idx = np.asarray(indices)
+    if idx.size and (not np.issubdtype(idx.dtype, np.integer) or (n is not None and (idx.min() < 0 or idx.max() >= n))):
+        raise ValueError('observation indices must be integers' + (f' in 0..{n - 1}' if n is not None else ''))
+    return idx.astype(int).ravel()
+
+
+def check_observation_covariance(R, p) -> np.ndarray:
+    """R as a symmetric (p, p) float array (positive definiteness is left to its Cholesky factorization)."""
+    R = np.asarray(R, dtype=float)
+    if R.shape != (p, p):                            # a vector R would broadcast silently
+        raise ValueError(f'observation covariance must be ({p}, {p}), got {R.shape}')
+    return check_symmetric(R, 'observation covariance')
+
 
 def observation_covariance(measurement_std, representativeness_std=0.0, n_obs=None) -> np.ndarray:
     """Diagonal observation-error covariance R = diag(sigma_meas^2 + sigma_repr^2).
@@ -34,12 +53,10 @@ class Observations:
 
     def __post_init__(self):
         values = np.asarray(self.values, dtype=float).ravel()
-        indices = np.asarray(self.indices, dtype=int).ravel()
-        cov = np.asarray(self.covariance, dtype=float)
+        indices = check_indices(self.indices)
         if indices.size != values.size:
             raise ValueError(f'{indices.size} indices for {values.size} observation values')
-        if cov.shape != (values.size, values.size):
-            raise ValueError(f'covariance must be ({values.size}, {values.size}), got {cov.shape}')
+        cov = check_observation_covariance(self.covariance, values.size)
         object.__setattr__(self, 'values', values)
         object.__setattr__(self, 'indices', indices)
         object.__setattr__(self, 'covariance', cov)

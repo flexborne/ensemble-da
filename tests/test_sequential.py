@@ -2,8 +2,11 @@
 buffered states, and convergence to the exact Gaussian posterior of a linear model."""
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
+from scipy.linalg import block_diag
 
 from ensemble_da import (GaussianSampler, Localization, Observations, analysis_update, ar1_step, assimilate,
                          estimate_covariance, perturbed_observations, run_cycle, run_sequential)
@@ -66,8 +69,8 @@ def test_blocks_match_the_joint_analysis(lag, localization):
     out = run_sequential(forecast, initial(), TIMES, observations(), lag=lag, localization=localization, rng=3)
     filtered, smoothed = joint_reference(lag, localization, 3)
     for t in TIMES:
-        assert np.allclose(out.filtered[t], filtered[t], rtol=0, atol=1e-12)
-        assert np.allclose(out.smoothed[t], smoothed[t], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(out.filtered[t], filtered[t], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(out.smoothed[t], smoothed[t], rtol=0, atol=1e-12)
 
 
 def test_lag_zero_is_the_sequence_of_assimilate_calls():
@@ -76,10 +79,10 @@ def test_lag_zero_is_the_sequence_of_assimilate_calls():
     for k, t in enumerate(TIMES):
         if k:
             X = forecast(X, TIMES[k - 1], t)
-        assert np.allclose(out.forecasts[t], X, rtol=0, atol=1e-13)          # same formula, other rounding
+        np.testing.assert_allclose(out.forecasts[t], X, rtol=0, atol=1e-13)          # same formula, other rounding
         o = obs.get(t, Observations.empty())
         X = assimilate(X, o.values, o.indices, o.covariance, localization=LOC, rng=rng).analysis
-        assert np.allclose(out.filtered[t], X, rtol=0, atol=1e-13)
+        np.testing.assert_allclose(out.filtered[t], X, rtol=0, atol=1e-13)
         assert np.array_equal(out.smoothed[t], out.filtered[t])
 
 
@@ -124,12 +127,7 @@ def exact_posteriors(transitions, noises, m0, P0, times, obs, lag):
         mu, P = mean, cov
         if rows:
             y = np.concatenate([obs[times[k]].values for k in used])
-            R = np.zeros((len(rows), len(rows)))
-            pos = 0
-            for k in used:
-                c = obs[times[k]].covariance
-                R[pos:pos + len(c), pos:pos + len(c)] = c
-                pos += len(c)
+            R = block_diag(*(obs[times[k]].covariance for k in used))
             K = np.linalg.solve(cov[np.ix_(rows, rows)] + R, cov[rows]).T
             mu, P = mean + K @ (y - mean[rows]), cov - K @ cov[rows]
         b = slice(j * n, (j + 1) * n)
@@ -177,7 +175,7 @@ def test_time_correlated_model_error_in_an_augmented_state():
     obs = {0.2: Observations([1.6], [0], [[0.05]]), 0.6: Observations([0.9], [0], [[0.05]]),
            1.1: Observations([1.4], [0], [[0.1]]), 1.4: Observations([1.1], [0], [[0.05]])}
     transitions, noises = [], []
-    for t0, t1 in zip(times, times[1:]):
+    for t0, t1 in pairwise(times):
         alpha = np.exp(-(t1 - t0) / tau)
         v = (1 - alpha ** 2) * s_q ** 2
         transitions.append(np.array([[a, b * alpha, c], [0, alpha, 0], [0, 0, 1]]))
@@ -207,7 +205,7 @@ def test_log_transform_is_the_log_space_cycle():
     out = run_sequential(lambda X, a, b: np.exp(F @ np.log(X)), X0, TIMES, obs, lag=0.4, transform='log', rng=11)
     ref = run_sequential(forecast, initial(), TIMES, observations(), lag=0.4, rng=11)
     for t in TIMES:
-        assert np.allclose(np.log(out.smoothed[t]), ref.smoothed[t], rtol=0, atol=1e-12)
+        np.testing.assert_allclose(np.log(out.smoothed[t]), ref.smoothed[t], rtol=0, atol=1e-12)
 
 
 def test_noda_single_time_and_forecast_contract():
@@ -240,5 +238,14 @@ def test_filter_reproduces_the_window_cycle_filter():
     out = run_sequential(forecast, initial(), TIMES, observations(), localization=LOC, rng=13)
     old = run_cycle(forecast, initial(), TIMES, observations(), mode='filter', localization=LOC, rng=13)
     for t in TIMES[:-1]:
-        assert np.allclose(out.filtered[t], old.analyses[t], rtol=0, atol=1e-13)
+        np.testing.assert_allclose(out.filtered[t], old.analyses[t], rtol=0, atol=1e-13)
     assert TIMES[-1] not in old.analyses and TIMES[-1] in out.filtered
+
+
+def test_invalid_lag_and_indices_are_rejected():
+    with pytest.raises(ValueError, match='lag'):
+        run_sequential(forecast, initial(), TIMES, observations(), lag=float('nan'))
+    with pytest.raises(ValueError, match='lag'):
+        run_sequential(forecast, initial(), TIMES, observations(), lag=-0.1)
+    with pytest.raises(ValueError, match='in 0..5'):                 # -1 would select the last component
+        run_sequential(forecast, initial(), [0.0], {0.0: Observations([0.1], [-1], [[0.1]])})
