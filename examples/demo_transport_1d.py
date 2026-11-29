@@ -49,9 +49,10 @@ def rmse(estimate, truth) -> float:
     return float(np.sqrt(np.mean((estimate - truth) ** 2)))
 
 
-def setup(seed, *, tau_true=TAU, tau_model=TAU, q_std=Q_STD, n_members=N_MEMBERS):
+def setup(seed, *, tau_true=TAU, tau_model=TAU, q_std=Q_STD, n_members=N_MEMBERS, oversample=None):
     """Truth, observations, initial ensemble and forecast function. tau_true drives the truth's velocity
-    error, tau_model the members' (the error model the forecast assumes); defaults: the canonical case."""
+    error, tau_model the members' (the error model the forecast assumes); oversample: improved sampling of
+    the initial ensemble; defaults: the canonical case."""
     truth_seq, ens_seq, model_seq, obs_seq, da_seq = np.random.SeedSequence(seed).spawn(5)
     model = Transport1D(N_CELLS)
     prior = GaussianSampler.from_grid(N_CELLS, std=LOG_STD, spacing=1.0 / N_CELLS, correlation_length=CORR_LENGTH,
@@ -74,8 +75,9 @@ def setup(seed, *, tau_true=TAU, tau_model=TAU, q_std=Q_STD, n_members=N_MEMBERS
                     for t in TIMES}                                   # log c observed, errors in log space
 
     ens_rng = np.random.default_rng(ens_seq)                          # members around log c = 0 (median 1)
-    Z0 = np.vstack([generate_ensemble(np.zeros(N_CELLS), n_members, sampler=prior, rng=ens_rng),
-                    q_error.sample(n_members, rng=ens_rng)])
+    Z0 = np.vstack([generate_ensemble(np.zeros(N_CELLS), n_members, sampler=prior, rng=ens_rng,
+                                      oversample=oversample),
+                    q_error.sample(n_members, rng=ens_rng, oversample=oversample)])
 
     def new_forecast():                     # the same model-error draws in every run, so the runs are paired
         model_rng = np.random.default_rng(model_seq)
@@ -118,8 +120,8 @@ def run(seed=1, *, localization_radius=None, **setup_kwargs) -> dict:
     spread = {name: spread_ratio(states, truths) for name, states in estimates.items() if name != 'free run'}
     return {'seed': seed, 'errors': errors, 'spread_ratio': spread, 'fields': fields,
             'setup': {'n_cells': N_CELLS, 'n_members': N_MEMBERS, 'tau_true': TAU, 'tau_model': TAU, 'q_std': Q_STD,
-                      **setup_kwargs, 'localization_radius': localization_radius, 'log_std': LOG_STD,
-                      'correlation_length': CORR_LENGTH, 'obs_log_std': OBS_LOG_STD, 'lag': LAG,
+                      'oversample': None, **setup_kwargs, 'localization_radius': localization_radius,
+                      'log_std': LOG_STD, 'correlation_length': CORR_LENGTH, 'obs_log_std': OBS_LOG_STD, 'lag': LAG,
                       'times': TIMES.tolist(), 'scored_times': SCORED}}
 
 

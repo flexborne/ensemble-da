@@ -149,6 +149,11 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
   the equivalent factor of those harmonics, whichever takes fewer operations. Each element of an axis
   correlation is within a few machine epsilons: the periodization (≤ ε on open axes), the dropped
   harmonics (≤ ε) and rounding. Nothing is fitted to the sample.
+- **Improved sampling** (Evensen 2004): `oversample=β` in `sample`, `generate_ensemble` and
+  `generate_trajectory` draws βM independent members and gives their M − 1 leading singular modes to the
+  M members by a random rotation with zero mean. The ensemble mean is then exact and the covariance
+  carries less sampling noise; the members are no longer independent (the convergence experiment covers
+  independent members). Paired comparisons with independent members are in `benchmarks/scenarios.py`.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,
@@ -167,7 +172,7 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 ```bash
 ensemble-da assimilate case.npz -o result [--transform log] [--no-perturb] [--seed 1]
 ensemble-da assimilate-window window.npz -o result [--transform log] [--no-perturb] [--seed 1]
-ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--seed 42]
+ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--oversample 4] [--seed 42]
 ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0.5 [--seed 42]
 ```
 
@@ -227,7 +232,8 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
 - **Scenarios** ([benchmarks/scenarios.py](benchmarks/scenarios.py)): paired comparisons over 40 seeds
   on the twin experiment, with 95% intervals of the geometric-mean ratios and spread / RMSE: the
   velocity error's correlation time modelled correctly, as white, too short, too long or constant;
-  a constant error estimated as a constant or as AR(1); localization with 20 members.
+  a constant error estimated as a constant or as AR(1); localization with 20 members; improved sampling
+  (`oversample` 4) against independent members, with 100 members and with 20 with and without localization.
 
 ## Package layout
 
@@ -263,6 +269,9 @@ The sequential cycle and the ensemble generation follow the methods of
 - Spectral pseudo-random fields for ensembles, AR(1) model errors, the augmented state:
   Evensen G. (2003). The Ensemble Kalman Filter: theoretical formulation and practical implementation.
   *Ocean Dynamics* 53(4), 343–367. https://doi.org/10.1007/s10236-003-0036-9
+- Improved sampling (`oversample`):
+  Evensen G. (2004). Sampling strategies and square root analysis schemes for the EnKF.
+  *Ocean Dynamics* 54(6), 539–560. https://doi.org/10.1007/s10236-004-0099-2
 - Circulant embedding (`GaussianSampler.from_grid`):
   Dietrich C. R., Newsam G. N. (1997). Fast and exact simulation of stationary Gaussian processes through
   circulant embedding of the covariance matrix. *SIAM Journal on Scientific Computing* 18(4), 1088–1107.

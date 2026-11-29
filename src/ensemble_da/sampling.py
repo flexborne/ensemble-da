@@ -172,9 +172,25 @@ class GaussianSampler:
         """Diagonal of the covariance, (n,)."""
         return self._variance
 
-    def sample(self, n_members, *, rng=None) -> np.ndarray:
-        """Perturbations (n, M); rng is a Generator or a seed (each member takes consecutive noise values)."""
-        return self._apply(np.random.default_rng(rng).standard_normal((n_members, self._noise_size)))
+    def sample(self, n_members, *, rng=None, oversample=None) -> np.ndarray:
+        """Perturbations (n, M); rng is a Generator or a seed (each member takes consecutive noise values).
+
+        By default the members are independent. oversample = beta >= 1 is the improved sampling of Evensen
+        (2004): the M - 1 leading singular modes of beta M independent members, given to the M members by a
+        random rotation with zero mean. The ensemble mean is then exactly zero and the covariance is that of
+        the leading modes of the larger sample (less sampling noise); the members are no longer independent,
+        and beta M members are held in memory at once."""
+        rng = np.random.default_rng(rng)
+        if oversample is None:
+            return self._apply(rng.standard_normal((n_members, self._noise_size)))
+        if index(oversample) < 1:                   # no draws would give zero perturbations silently
+            raise ValueError(f'oversample must be an integer >= 1 (got {oversample})')
+        E = self._apply(rng.standard_normal((oversample * n_members, self._noise_size)))
+        U, s, _ = np.linalg.svd(E - E.mean(axis=1, keepdims=True), full_matrices=False)
+        k = min(n_members - 1, s.size)
+        Z = rng.standard_normal((n_members, k))
+        Q = np.linalg.qr(Z - Z.mean(axis=0))[0]   # (M, k): orthonormal columns with zero sums
+        return (U[:, :k] * (s[:k] * sqrt((n_members - 1) / (E.shape[1] - 1)))) @ Q.T
 
     @classmethod
     def from_std(cls, std, *, size=None) -> GaussianSampler:
@@ -244,28 +260,34 @@ def _ensemble_maker(states, variance, transform, log_center):
     if states.shape[1] != variance.size:             # would broadcast silently
         raise ValueError(f'the sampler has {variance.size} components, the state {states.shape[1]}')
     if transform == 'none':
-        return lambda k, E: states[k][:, None] + E
-    base = to_log(states) - (variance / 2 if log_center == 'mean' else 0.0)
+        def perturb(k, E):
+            return states[k][:, None] + E
+    else:
+        base = to_log(states) - (variance / 2 if log_center == 'mean' else 0.0)
+
+        def perturb(k, E):
+            return np.exp(base[k][:, None] + E)      # in log space: no overflow or underflow of exp(E - shift)
     unperturbed = (variance == 0)[:, None]
 
     def make(k, E):
-        X = np.exp(base[k][:, None] + E)             # in log space: no overflow or underflow of exp(E - shift)
-        np.copyto(X, states[k][:, None], where=unperturbed)     # unperturbed components keep their value
+        X = perturb(k, E)
+        np.copyto(X, states[k][:, None], where=unperturbed)     # unperturbed components keep their exact value
         return X
     return make
 
 
-def generate_ensemble(state, n_members, *, sampler, transform='none', log_center='median', rng=None) -> np.ndarray:
+def generate_ensemble(state, n_members, *, sampler, transform='none', log_center='median', rng=None,
+                      oversample=None) -> np.ndarray:
     """Ensemble (n, M) around one state (n,).
 
     transform='none': x_m = state + e_m, the sampler covariance in state units.
     transform='log' : x_m = state * exp(e_m) (log_center='median': state is the median of every
                       component) or state * exp(e_m - var/2) ('mean': state is the mean); the sampler
                       covariance is that of log x. E.g. std = ln(GSD), or log1p(cv^2) ** 0.5.
-    Components with zero variance keep their exact value.
+    Components with zero variance keep their exact value. oversample: improved sampling (GaussianSampler.sample).
     """
     make = _ensemble_maker(np.ravel(state)[None, :], sampler.variance, transform, log_center)
-    return make(0, sampler.sample(n_members, rng=rng))
+    return make(0, sampler.sample(n_members, rng=rng, oversample=oversample))
 
 
 def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
@@ -279,7 +301,7 @@ def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
 
 
 def generate_trajectory(states, times, n_members, *, sampler, tau, transform='none', log_center='median',
-                        rng=None) -> np.ndarray:
+                        rng=None, oversample=None) -> np.ndarray:
     """Ensembles (T, n, M) around deterministic states (T, n) at non-decreasing times (T,).
 
     The perturbations of each member form an AR(1) process in time: cov(e(t_i), e(t_j)) =
@@ -293,9 +315,9 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     make = _ensemble_maker(states, sampler.variance, transform, log_center)
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))
-    E = sampler.sample(n_members, rng=rng)
+    E = sampler.sample(n_members, rng=rng, oversample=oversample)
     out[0] = make(0, E)
     for k, dt in enumerate(np.diff(times), start=1):
-        E = ar1_step(E, sampler.sample(n_members, rng=rng), dt=dt, tau=tau)
+        E = ar1_step(E, sampler.sample(n_members, rng=rng, oversample=oversample), dt=dt, tau=tau)
         out[k] = make(k, E)
     return out

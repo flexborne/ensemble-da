@@ -111,7 +111,8 @@ python benchmarks/convergence.py --plot        # -> results/convergence.{json,cs
 Paired comparisons on the twin experiment (`examples/demo_transport_1d.py`, 40 seeds; within a comparison
 the truth, observations and random streams are identical): the forecast's velocity-error model against
 the truth's AR(1) error (correct τ, white, too short, too long, constant), a constant error estimated as a
-constant or as AR(1), and 20 members with and without localization. Geometric means of the scored-RMSE
+constant or as AR(1), 20 members with and without localization, and improved sampling (`oversample` 4)
+against independent members (100 members; 20 with and without localization). Geometric means of the scored-RMSE
 ratios with 95% intervals (t on the log ratios), seeds below 1, and spread / RMSE.
 
 ```bash

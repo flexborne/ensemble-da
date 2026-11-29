@@ -150,6 +150,11 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
   гармонік, залежно від того, що потребує менше операцій. Кожен елемент кореляції осі відтворюється з
   точністю до кількох машинних епсилонів: періодизація (≤ ε на відкритих осях), відкинуті гармоніки (≤ ε)
   і округлення. Нічого не підганяється під вибірку.
+- **Покращений семплінг** (Evensen 2004): `oversample=β` у `sample`, `generate_ensemble` і
+  `generate_trajectory` генерує βM незалежних членів і передає їхні M − 1 провідних сингулярних мод M членам
+  випадковим поворотом із нульовим середнім. Середнє ансамблю тоді точне, а коваріація містить менше шуму
+  вибірки; члени вже не незалежні (експеримент збіжності стосується незалежних членів). Спарені порівняння
+  з незалежними членами — у `benchmarks/scenarios.py`.
 - **Логнормальні стани**: `transform='log'` дає $x_m = c\,e^{e_m}$, де $c$ — медіана, або
   $c\,e^{e_m - \sigma^2/2}$, де $c$ — середнє (`log_center='mean'`); коваріація задається для $\log x$.
 - **Кілька дат**: `generate_trajectory` робить збурення процесом AR(1),
@@ -168,7 +173,7 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 ```bash
 ensemble-da assimilate case.npz -o result [--transform log] [--no-perturb] [--seed 1]
 ensemble-da assimilate-window window.npz -o result [--transform log] [--no-perturb] [--seed 1]
-ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--seed 42]
+ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--oversample 4] [--seed 42]
 ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0.5 [--seed 42]
 ```
 
@@ -228,7 +233,8 @@ python benchmarks/scenarios.py --plot          # спарені порівнян
 - **Сценарії** ([benchmarks/scenarios.py](benchmarks/scenarios.py)): спарені порівняння на 40 seed
   у twin-експерименті з 95-відсотковими інтервалами геометричних середніх відношень і spread / RMSE:
   час кореляції похибки швидкості заданий правильно, як білий шум, закороткий, задовгий чи сталий;
-  стала похибка, оцінена як стала чи як AR(1); локалізація з 20 членами.
+  стала похибка, оцінена як стала чи як AR(1); локалізація з 20 членами; покращений семплінг
+  (`oversample` 4) проти незалежних членів — зі 100 членами і з 20 з локалізацією та без.
 
 ## Структура пакета
 
@@ -264,6 +270,9 @@ accident. *Computational Geosciences* 30(4), 74. https://doi.org/10.1007/s10596-
 - Спектральні псевдовипадкові поля для ансамблів, AR(1)-похибки моделі, розширений стан:
   Evensen G. (2003). The Ensemble Kalman Filter: theoretical formulation and practical implementation.
   *Ocean Dynamics* 53(4), 343–367. https://doi.org/10.1007/s10236-003-0036-9
+- Покращений семплінг (`oversample`):
+  Evensen G. (2004). Sampling strategies and square root analysis schemes for the EnKF.
+  *Ocean Dynamics* 54(6), 539–560. https://doi.org/10.1007/s10236-004-0099-2
 - Circulant embedding (`GaussianSampler.from_grid`):
   Dietrich C. R., Newsam G. N. (1997). Fast and exact simulation of stationary Gaussian processes through
   circulant embedding of the covariance matrix. *SIAM Journal on Scientific Computing* 18(4), 1088–1107.

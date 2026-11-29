@@ -91,13 +91,14 @@ def test_sample_grid_error_model_and_recorded_entropy(tmp_path):
     from ensemble_da import GaussianSampler, generate_ensemble
     np.savez(tmp_path / 'grid.npz', state=np.zeros(12), shape=[3, 4], spacing=[1.0, 2.0], std=0.5,
              correlation_length=[2.0, 3.0], periodic=[False, True])
-    assert _run('sample', tmp_path / 'grid.npz', '-o', tmp_path / 'g', '--members', 4) == 0
+    assert _run('sample', tmp_path / 'grid.npz', '-o', tmp_path / 'g', '--members', 4, '--oversample', 3) == 0
     info = json.loads((tmp_path / 'g.json').read_text())
-    assert info['error_model'] == 'shape' and isinstance(info['seed'], int)
+    assert info['error_model'] == 'shape' and isinstance(info['seed'], int) and info['oversample'] == 3
     sampler = GaussianSampler.from_grid((3, 4), std=0.5, spacing=(1.0, 2.0), correlation_length=(2.0, 3.0),
                                         periodic=(False, True))
     with np.load(tmp_path / 'g.npz') as out:                    # the recorded entropy reproduces the run
-        assert np.allclose(out['forecast'], generate_ensemble(np.zeros(12), 4, sampler=sampler, rng=info['seed']))
+        assert np.allclose(out['forecast'], generate_ensemble(np.zeros(12), 4, sampler=sampler, rng=info['seed'],
+                                                              oversample=3))
 
 
 def test_conflicting_error_models_are_rejected(tmp_path, capsys):

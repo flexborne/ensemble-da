@@ -39,6 +39,10 @@ SCENARIOS = {
     'constant error, modelled as AR(1) 0.5': {'tau_true': np.inf, 'tau_model': 0.5},
     'field only, 20 members, unlocalized': {'q_std': 0.0, 'n_members': 20},
     'field only, 20 members, localized 0.08': {'q_std': 0.0, 'n_members': 20, 'localization_radius': 0.08},
+    'AR(1) error, tau correct, oversample 4': {'oversample': 4},                  # improved sampling (Evensen)
+    'field only, 20 unlocalized, oversample 4': {'q_std': 0.0, 'n_members': 20, 'oversample': 4},
+    'field only, 20 localized, oversample 4': {'q_std': 0.0, 'n_members': 20, 'localization_radius': 0.08,
+                                               'oversample': 4},
 }
 COMPARISONS = [  # (scenario, reference)
     ('AR(1) error, model white (tau 0)', 'AR(1) error, tau correct (0.5)'),
@@ -47,6 +51,9 @@ COMPARISONS = [  # (scenario, reference)
     ('AR(1) error, model constant', 'AR(1) error, tau correct (0.5)'),
     ('constant error, estimated as constant', 'constant error, modelled as AR(1) 0.5'),
     ('field only, 20 members, localized 0.08', 'field only, 20 members, unlocalized'),
+    ('AR(1) error, tau correct, oversample 4', 'AR(1) error, tau correct (0.5)'),
+    ('field only, 20 unlocalized, oversample 4', 'field only, 20 members, unlocalized'),
+    ('field only, 20 localized, oversample 4', 'field only, 20 members, localized 0.08'),
 ]
 METRICS = ('forecast', 'filtered', 'smoothed', 'velocity')
 
