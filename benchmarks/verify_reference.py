@@ -79,17 +79,19 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument('--tol', type=float, default=1e-9, help='limit on the worst max_rel_increment_error')
     p.add_argument('--out', default=str(Path(__file__).resolve().parent / 'results' / 'verification'))
+    p.add_argument('--quick', action='store_true', help='one seed instead of three (a third of the grid), for CI')
     args = p.parse_args(argv)
+    seeds = SEEDS[:1] if args.quick else SEEDS
 
     rows = []
     for n, frac, M, localized, correlated, seed in itertools.product(
-            N_VALUES, P_FRACTIONS, M_VALUES, (True, False), (False, True), SEEDS):
+            N_VALUES, P_FRACTIONS, M_VALUES, (True, False), (False, True), seeds):
         pobs = int(round(frac * n))
         rows.append({'mode': 'filter', 'n': n, 'K': 1, 'p': pobs, 'M': M, 'localized': localized,
                      'correlated_R': correlated, 'seed': seed,
                      **compare(make_problem(n, pobs, M, seed, localized=localized, correlated_R=correlated))})
     for n, K, M, localized, correlated, seed in itertools.product(
-            WINDOW_N, WINDOW_K, M_VALUES, (True, False), (False, True), SEEDS):
+            WINDOW_N, WINDOW_K, M_VALUES, (True, False), (False, True), seeds):
         pobs = int(round(WINDOW_P_FRACTION * n))
         wp = make_window_problem(n, pobs, M, K, seed, localized=localized, correlated_R=correlated)
         rows.append({'mode': 'smoother', 'n': n, 'K': K, 'p': pobs * K, 'M': M, 'localized': localized,

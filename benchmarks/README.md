@@ -29,7 +29,7 @@ least squares in state space, with B = S Sᵀ from an eigendecomposition and SVD
   error of the observation-space solution grows like machine epsilon × cond(H B Hᵀ + R).
 
 ```bash
-python benchmarks/verify_reference.py          # -> results/verification.{json,csv}
+python benchmarks/verify_reference.py          # -> results/verification.{json,csv}; --quick: one seed (CI)
 ```
 
 ## Timing — `benchmark_analysis.py`

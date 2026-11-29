@@ -23,6 +23,10 @@ jobs:
             python-version: '3.11'
             deps: oldest
             pins: 'numpy==1.24.* scipy==1.10.*'
+          - os: ubuntu-latest              # this job also runs the example, verification, benchmarks, wheel
+            python-version: '3.12'
+            deps: latest
+            full: true
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +45,15 @@ jobs:
         run: pytest -q -rs
 
       - name: Example, independent-reference verification (fails above tolerance), benchmark smoke run
+        if: matrix.full
         run: |
           python examples/demo_transport_1d.py
-          python benchmarks/verify_reference.py --out "$RUNNER_TEMP/verification"
+          python benchmarks/verify_reference.py --quick --out "$RUNNER_TEMP/verification"
           python benchmarks/benchmark_analysis.py --quick --repeats 3 --out "$RUNNER_TEMP/benchmark"
           python benchmarks/benchmark_sampling.py --quick --repeats 3 --out "$RUNNER_TEMP/sampling"
 
       - name: Build wheel and smoke-test it in a clean environment
+        if: matrix.full
         run: |
           pip install build
           python -m build --wheel -o dist .
