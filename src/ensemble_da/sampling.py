@@ -35,12 +35,12 @@ def _std(std, size=None) -> np.ndarray:
 def _gaussian_correlation(coordinates, correlation_length) -> np.ndarray:
     """C_ij = exp(-sum_a ((x_ia - x_ja) / L_a)^2) for (n, d) or (n,) coordinates."""
     x = np.asarray(coordinates, dtype=float)
-    x, length = (x[:, None] if x.ndim == 1 else x), np.asarray(correlation_length, dtype=float)
-    if length.size not in (1, x.shape[1]):          # would broadcast the coordinates silently
-        raise ValueError(f'{length.size} correlation lengths for {x.shape[1]}-D coordinates')
+    x = x[:, None] if x.ndim == 1 else x
+    length = np.broadcast_to(np.asarray(correlation_length, dtype=float), (x.shape[1],))   # one per axis
     if not np.all(np.isfinite(length) & (length > 0)):     # a negative length would pass through the square
         raise ValueError('correlation_length must be finite and positive')
-    return np.exp(-cdist(x / length, x / length, 'sqeuclidean'))
+    u = x / length
+    return np.exp(-cdist(u, u, 'sqeuclidean'))
 
 
 def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
@@ -137,17 +137,19 @@ def _axis_plan(n, spacing, length, periodic):
     return (r, P, lam, K) if r < P and n * r <= P * log2(P) else (P, P, lam, None)
 
 
-def _axis_operator(a, d, n, P, lam, K):
-    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): the factor of the leading
-    harmonics, or the circulant square root of the periodized kernel by FFT, cropped back to n points."""
+def _axis_operator(a, d, n, spacing, length, periodic):
+    """(white-noise points, C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d)): the
+    factor of the leading harmonics, or the circulant square root of the periodized kernel by FFT, cropped
+    back to n points (see _axis_plan)."""
+    size, P, lam, K = _axis_plan(n, spacing, length, periodic)
     if K is not None:
         factor = _harmonics_factor(n, P, lam, K)
-        return lambda F: np.moveaxis(np.tensordot(factor, F, axes=([1], [a])), 0, a)
+        return size, lambda F: np.moveaxis(np.tensordot(factor, F, axes=([1], [a])), 0, a)
     half = np.zeros(P // 2 + 1)
     half[:lam.size] = np.sqrt(lam)
     half = half.reshape((-1,) + (1,) * (d - a))
     crop = (slice(None),) * a + (slice(0, n),)
-    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
+    return size, lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
 
 
 class GaussianSampler:
@@ -186,20 +188,23 @@ class GaussianSampler:
     @classmethod
     def from_factor(cls, factor) -> GaussianSampler:
         """Covariance A A^T given by a factor A (n, r): low-rank, multivariate or non-stationary models."""
-        A = np.array(factor, dtype=float)
+        return cls._with_factor(np.array(factor, dtype=float))     # a copy: the caller may change its array
+
+    @classmethod
+    def _with_factor(cls, A) -> GaussianSampler:
         return cls(lambda Z: A @ Z.T, A.shape[1], np.einsum('ij,ij->i', A, A))
 
     @classmethod
     def from_covariance(cls, covariance) -> GaussianSampler:
         """A symmetric positive semi-definite covariance (n, n)."""
-        return cls.from_factor(_covariance_factor(covariance))
+        return cls._with_factor(_covariance_factor(covariance))
 
     @classmethod
     def from_coordinates(cls, coordinates, *, std, correlation_length) -> GaussianSampler:
         """Gaussian correlation over scattered points (see `gaussian_covariance`), its correlation matrix
         factorized directly and scaled by std."""
         C = _gaussian_correlation(coordinates, correlation_length)
-        return cls.from_factor(_std(std, C.shape[0])[:, None] * _correlation_factor(C))
+        return cls._with_factor(_std(std, C.shape[0])[:, None] * _correlation_factor(C))
 
     @classmethod
     def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False) -> GaussianSampler:
@@ -218,10 +223,7 @@ class GaussianSampler:
         axes = list(zip(shape, *(np.broadcast_to(v, (d,)) for v in (spacing, correlation_length, periodic))))
         if not all(np.isfinite(h) and np.isfinite(L) and h > 0 and L > 0 for _, h, L, _ in axes):
             raise ValueError('spacing and correlation_length must be finite and positive')
-        plans = [_axis_plan(*axis) for axis in axes]
-        sizes = [plan[0] for plan in plans]
-        operators = [_axis_operator(a, d, axis[0], *plan[1:])
-                     for a, (axis, plan) in enumerate(zip(axes, plans), start=1)]
+        sizes, operators = zip(*(_axis_operator(a, d, *axis) for a, axis in enumerate(axes, start=1)))
         s = _std(std, n)
 
         def apply(Z):

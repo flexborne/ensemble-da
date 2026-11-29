@@ -1,4 +1,9 @@
-"""High-level analysis step on plain arrays: forecast ensemble + observations -> analysis ensemble."""
+"""High-level analysis step on plain arrays: forecast ensemble + observations -> analysis ensemble.
+
+Observations given as state indices are analysed from the two covariance blocks they need,
+C_xy = rho_xy * cov(x, Hx) and C_yy = rho_yy * cov(Hx, Hx), never the full state covariance (the same
+operations as run_sequential); a matrix operator acts on the localized covariance B (analysis_update).
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,10 +11,9 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.linalg import block_diag
 
-from .analysis import analysis_update, diagnostics, spread
-from .covariance import Localization, estimate_covariance
-from .observations import perturbed_observations
-from .state import build_window_state
+from .analysis import analysis_update, diagnostics, solve_innovation, spread
+from .covariance import Localization, anomalies, cross_covariance, estimate_covariance
+from .observations import check_indices, check_observation_covariance, perturbed_observations
 from .transform import check_transform, to_log
 
 
@@ -45,15 +49,28 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
         return AssimilationResult(analysis=Xf.copy(), diagnostics=diagnostics(Zf, Zf, y, H))
 
     z = to_log(y) if transform == 'log' else y
-    B = estimate_covariance(Zf)
-    if localization is not None:
-        B = B * (localization.matrix() if isinstance(localization, Localization) else np.asarray(localization))
-    R = np.asarray(observation_covariance, dtype=float)
-    M = Xf.shape[1]
-    Y = perturbed_observations(z, R, M, np.random.default_rng(rng)) if perturb else np.repeat(z[:, None], M, axis=1)
-    Za = analysis_update(B, H, Y, R, Zf)
+    R = check_observation_covariance(observation_covariance, y.size)
+    Y = _observation_ensemble(z, R, Xf.shape[1], perturb, rng)
+    if H.ndim == 1:                                   # indices: the two covariance blocks only
+        H = check_indices(H, Zf.shape[0])
+        A = anomalies(Zf)
+        C_xy = cross_covariance(A, A[H])
+        if localization is not None:
+            C_xy *= (localization.block(np.arange(Zf.shape[0]), H) if isinstance(localization, Localization)
+                     else np.asarray(localization)[:, H])
+        Za = Zf + C_xy @ solve_innovation(C_xy[H] + R, Y - Zf[H])
+    else:                                             # a matrix operator acts on the localized covariance
+        B = estimate_covariance(Zf)
+        if localization is not None:
+            B = B * (localization.matrix() if isinstance(localization, Localization) else np.asarray(localization))
+        Za = analysis_update(B, H, Y, R, Zf)
     Xa = np.exp(Za) if transform == 'log' else Za
     return AssimilationResult(analysis=Xa, diagnostics=diagnostics(Zf, Za, z, H))
+
+
+def _observation_ensemble(z, R, M, perturb, rng) -> np.ndarray:
+    """y + N(0, R) per member (stochastic EnKF), or y repeated."""
+    return perturbed_observations(z, R, M, np.random.default_rng(rng)) if perturb else np.repeat(z[:, None], M, axis=1)
 
 
 def assimilate_window(ensembles, observations, times=None, *, localization=None,
@@ -69,19 +86,36 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
     n_state and the spreads describe that target state; innovation and residual RMS cover every
     observation in the window.
     """
-    observations = list(observations)
-    ws = build_window_state(ensembles, [o.indices for o in observations])
+    check_transform(transform)
+    observations, ensembles = list(observations), [np.asarray(e, dtype=float) for e in ensembles]
+    if len(ensembles) != len(observations) or not ensembles:
+        raise ValueError('need one Observations record per ensemble, and at least one time')
+    n, M = ensembles[-1].shape
+    if any(e.shape != (n, M) for e in ensembles):
+        raise ValueError('all window ensembles must have the same (n, M) shape')
+    K = len(ensembles)
+    idx = [check_indices(o.indices, n) for o in observations]
+    Z = [to_log(e) if transform == 'log' else e for e in ensembles]
     y = np.concatenate([o.values for o in observations])
+    if y.size == 0:                                   # nothing to assimilate
+        return AssimilationResult(analysis=ensembles[-1].copy(), diagnostics={
+            **diagnostics(Z[-1], Z[-1], y, np.empty(0, dtype=int)), 'window_times': K})
+    z = to_log(y) if transform == 'log' else y
     R = block_diag(*[o.covariance for o in observations])
-    rho = None
-    if localization is not None:
-        rho = localization.matrix(ws.component, None if times is None else np.asarray(times, dtype=float)[ws.time_index])
-    res = assimilate(ws.forecast, y, ws.obs_rows, R, localization=rho, transform=transform,
-                     perturb=perturb, rng=rng)
-    analysis = res.analysis[ws.target]
-    Zf, Za = ws.forecast[ws.target], analysis
-    if transform == 'log':
-        Zf, Za = np.log(Zf), np.log(Za)
-    diag = {**res.diagnostics, 'n_state': int(Zf.shape[0]), 'spread_forecast': spread(Zf),
-                   'spread_analysis': spread(Za), 'window_times': len(observations)}
+    Yf = np.vstack([Zk[i] for Zk, i in zip(Z, idx, strict=True)])     # forecast observed values (p, M)
+    D = anomalies(Yf)
+    C_xy, C_yy = cross_covariance(anomalies(Z[-1]), D), cross_covariance(D, D)
+    if localization is not None:                      # rows: the target time; columns: the observations
+        comp = np.concatenate(idx)
+        k = np.concatenate([np.full(i.size, j) for j, i in enumerate(idx)])
+        t = None if times is None else np.asarray(times, dtype=float)
+        target_t, obs_t = (None, None) if t is None else (np.full(n, t[-1]), t[k])
+        rows = np.arange(n)
+        C_xy *= localization._factors(rows, comp, target_t, obs_t, (rows[:, None] == comp) & (k == K - 1))
+        C_yy *= localization._factors(comp, comp, obs_t, obs_t, (comp[:, None] == comp) & (k[:, None] == k))
+    U = solve_innovation(C_yy + R, _observation_ensemble(z, R, M, perturb, rng) - Yf)
+    Za = Z[-1] + C_xy @ U
+    analysis = np.exp(Za) if transform == 'log' else Za
+    diag = {**diagnostics(Yf, Yf + C_yy @ U, z, np.arange(z.size)), 'n_state': n,
+            'spread_forecast': spread(Z[-1]), 'spread_analysis': spread(Za), 'window_times': K}
     return AssimilationResult(analysis=analysis, diagnostics=diag)

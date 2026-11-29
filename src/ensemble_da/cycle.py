@@ -15,7 +15,7 @@ import numpy as np
 
 from .analysis import diagnostics, solve_innovation
 from .assimilate import assimilate_window
-from .covariance import anomalies
+from .covariance import anomalies, cross_covariance
 from .observations import Observations, check_indices, perturbed_observations
 from .transform import check_transform, to_log
 
@@ -36,6 +36,14 @@ class CycleResult:
     steps: list = field(default_factory=list)       # executed step records, in order
     analyses: dict = field(default_factory=dict)    # time -> analysis ensemble (n, M)
     forecasts: dict = field(default_factory=dict)   # time -> latest forecast (times[0]: initial ensemble)
+
+
+def _advance(forecast, start, t_from, t_to) -> np.ndarray:
+    """The external forecast of a copy of `start` (its in-place changes cannot reach stored states)."""
+    out = np.array(forecast(start.copy(), t_from, t_to), dtype=float)
+    if out.shape != start.shape:
+        raise ValueError(f'forecast returned shape {out.shape}, expected {start.shape}')
+    return out
 
 
 def _check_times(times, observations, minimum) -> list:
@@ -105,9 +113,10 @@ def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter',
     rng = np.random.default_rng(rng)
     states = {times[0]: np.array(initial_ensemble, dtype=float)}   # stored states are always copies
     analyses, records = {}, []
+    empty = Observations.empty()
     for step in plan:
         if step.kind == 'analyze':
-            obs = [observations.get(t, Observations.empty()) for t in step.window]
+            obs = [observations.get(t, empty) for t in step.window]
             res = assimilate_window([states[t] for t in step.window], obs, step.window,
                                     localization=localization, transform=transform, perturb=perturb, rng=rng)
             analyses[step.time] = res.analysis
@@ -115,10 +124,7 @@ def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter',
                             'diagnostics': res.diagnostics})
         else:
             start = analyses[step.source] if step.restart == 'analysis' else states[step.source]
-            out = np.array(forecast(start.copy(), step.source, step.time), dtype=float)
-            if out.shape != start.shape:
-                raise ValueError(f'forecast returned shape {out.shape}, expected {start.shape}')
-            states[step.time] = out
+            states[step.time] = _advance(forecast, start, step.source, step.time)
             records.append({'step': 'forecast', 'time': step.time, 'source': step.source, 'restart': step.restart})
     return CycleResult(steps=records, analyses=analyses, forecasts=states)
 
@@ -165,9 +171,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     X = np.array(initial_ensemble, dtype=float)
     for k, t in enumerate(times):
         if k:
-            X = np.array(forecast(result.filtered[times[k - 1]].copy(), times[k - 1], t), dtype=float)
-            if X.shape != result.forecasts[times[0]].shape:
-                raise ValueError(f'forecast returned shape {X.shape}, expected {result.forecasts[times[0]].shape}')
+            X = _advance(forecast, result.filtered[times[k - 1]], times[k - 1], t)
         result.forecasts[t] = X
         while buffer and t - next(iter(buffer)) > lag:        # insertion order is time order
             oldest = next(iter(buffer))
@@ -184,7 +188,9 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
             buffer = {s: Z + (C_now if s == t else _cross_covariance(anomalies(Z), s, D, idx, t, localization)) @ U
                       for s, Z in buffer.items()}
             result.diagnostics[t] = diagnostics(Zf, buffer[t], z, idx)
-        result.filtered[t] = from_space(buffer[t])
+            result.filtered[t] = from_space(buffer[t])
+        else:
+            result.filtered[t] = X.copy()                 # not analysed: the forecast itself
     result.smoothed.update({s: from_space(Z) for s, Z in buffer.items()})
     return result
 
@@ -192,7 +198,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
 def _cross_covariance(A, time, D, obs_indices, obs_time, localization) -> np.ndarray:
     """Localized ensemble covariance (n, p) between a state with anomalies A (n, M) at `time` and the
     observed forecast anomalies D (p, M) at `obs_time`."""
-    C = A @ D.T / (D.shape[1] - 1)
+    C = cross_covariance(A, D)
     if localization is None:
         return C
     n = A.shape[0]

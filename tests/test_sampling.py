@@ -270,7 +270,7 @@ def test_long_correlation_on_a_multi_axis_grid():
 
 
 def test_coordinate_axes_and_positive_lengths_are_required():
-    with pytest.raises(ValueError, match='correlation lengths'):
+    with pytest.raises(ValueError, match='broadcast'):                  # 2 lengths for 1-D coordinates
         gaussian_covariance(np.arange(4.0), std=1.0, correlation_length=[1.0, 2.0])
     with pytest.raises(ValueError, match='positive'):
         GaussianSampler.from_grid(5, std=1.0, spacing=1.0, correlation_length=0.0)
@@ -389,3 +389,9 @@ def test_tiny_and_non_finite_covariances():
         GaussianSampler.from_covariance([[1.0, np.nan], [np.nan, 1.0]])
     with pytest.raises(ValueError, match='finite'):
         generate_trajectory(np.zeros((2, 1)), [0.0, np.inf], 2, sampler=GaussianSampler.from_std([1.0]), tau=np.inf)
+
+
+
+def test_covariances_must_be_square():
+    with pytest.raises(ValueError, match='square'):
+        GaussianSampler.from_covariance(np.array([[1.0, 1.0]]))         # would broadcast to (2, 2)

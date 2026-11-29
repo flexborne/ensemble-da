@@ -16,6 +16,11 @@ def anomalies(X) -> np.ndarray:
     return X - X.mean(axis=1, keepdims=True)
 
 
+def cross_covariance(A, D) -> np.ndarray:
+    """Ensemble covariance (n, p) between anomalies A (n, M) and D (p, M), 1/(M-1) normalization."""
+    return A @ D.T / (A.shape[1] - 1)
+
+
 def estimate_covariance(X) -> np.ndarray:
     """Sample covariance of an ensemble X (n, M): rows are state components, 1/(M-1) normalization."""
     A = anomalies(X)
@@ -27,6 +32,8 @@ def check_symmetric(B, name='covariance') -> np.ndarray:
     Accepted asymmetry: |B_ij - B_ji| <= n eps sqrt(|B_ii B_jj|), the rounding of the two entries relative to
     the scale of their components (so components in very different units are judged alike)."""
     B = np.asarray(B, dtype=float)
+    if B.ndim != 2 or B.shape[0] != B.shape[1]:     # a (1, 2) array would broadcast to (2, 2) below
+        raise ValueError(f'{name} must be a square matrix, got shape {B.shape}')
     if not np.all(np.isfinite(B)):                  # eigensolvers and Cholesky do not always report NaN
         raise ValueError(f'{name} must be finite')
     scale = np.sqrt(np.abs(np.diag(B)))

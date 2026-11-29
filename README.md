@@ -26,8 +26,10 @@ $$X^a = X^f + B H^\top (H B H^\top + R)^{-1} (Y - H X^f).$$
   ensemble $X^f$ (n × M) and $\rho$ the localization factors (Schur product). Without localization
   $B = C$ has rank at most M − 1; the update is still well defined.
 - **Solver.** One Cholesky factorization of the p × p matrix $H B H^\top + R$ (observation space)
-  instead of an n × n system (state space): the factorization costs O(p³), not O(n³); forming
-  $C$ and $\rho$ costs O(n²M) time and O(n²) memory. The relative accuracy of the increment is
+  instead of an n × n system (state space): the factorization costs O(p³), not O(n³). For
+  observations given as state indices only the blocks $B H^\top$ (n × p) and $H B H^\top$ are formed,
+  from the ensemble anomalies and the localization factors of those pairs: O(n p M) time and O(n p)
+  memory. A matrix $H$ forms $C$ and $\rho$: O(n²M) time and O(n²) memory. The relative accuracy of the increment is
   about machine epsilon × cond($H B H^\top + R$) — fine for localized covariances, degraded for an
   unlocalized $B$ with very small $R$ (see `benchmarks/verify_reference.py`).
 - **Localization.** $\rho_{ij} = e^{-d_h(i,j)/L_h}\, e^{-d_v(i,j)/L_v}\, e^{-|t_i - t_j|/L_t}$ from
@@ -42,10 +44,11 @@ $$X^a = X^f + B H^\top (H B H^\top + R)^{-1} (Y - H X^f).$$
   as logarithms (R is then the covariance of $\ln y$, e.g. $\sigma = \ln \mathrm{GSD}$) and returned
   as positive values. A matrix $H$ then acts on $\ln x$ (a weighted geometric mean).
 - **Smoother windows.** An analysis at time $t_K$ may use observations from neighbouring times
-  $t_1 \dots t_K$. The window state stacks the observed components of the earlier times and the
-  full state at $t_K$; covariances across times come from the ensemble. This reduced state gives
-  exactly the same analysis at $t_K$ as the full multi-time state. Windows take observed component
-  indices (a selection operator). In a sequential smoother, overlapping windows use each
+  $t_1 \dots t_K$. The analysis needs only the target ensemble at $t_K$ and the forecast values of
+  every window observation: their cross-covariance and covariance (from the ensemble, with
+  temporal localization) give exactly the analysis of the full multi-time state, which is never
+  formed (`build_window_state` builds the equivalent reduced state for other uses). Windows take
+  observed component indices (a selection operator). In a sequential smoother, overlapping windows use each
   observation in several analyses, while background and observation errors are treated as
   independent.
 
