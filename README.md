@@ -252,6 +252,22 @@ Kovalets I. V., Bezhenar R., Maderich V., Shrubkovsky O. (2026). Data assimilati
 compartment model applied to the reconstruction of ¹³⁷Cs in the Black Sea following the Chornobyl
 accident. *Computational Geosciences* 30(4), 74. https://doi.org/10.1007/s10596-026-10476-9
 
+The sequential cycle and the ensemble generation follow the methods of
+
+- Perturbed observations (stochastic EnKF):
+  Burgers G., van Leeuwen P. J., Evensen G. (1998). Analysis scheme in the ensemble Kalman filter.
+  *Monthly Weather Review* 126(6), 1719–1724. https://doi.org/10.1175/1520-0493(1998)126%3C1719:ASITEK%3E2.0.CO;2
+- The ensemble Kalman smoother (`run_sequential` with `lag > 0`):
+  Evensen G., van Leeuwen P. J. (2000). An ensemble Kalman smoother for nonlinear dynamics.
+  *Monthly Weather Review* 128(6), 1852–1867. https://doi.org/10.1175/1520-0493(2000)128%3C1852:AEKSFN%3E2.0.CO;2
+- Spectral pseudo-random fields for ensembles, AR(1) model errors, the augmented state:
+  Evensen G. (2003). The Ensemble Kalman Filter: theoretical formulation and practical implementation.
+  *Ocean Dynamics* 53(4), 343–367. https://doi.org/10.1007/s10236-003-0036-9
+- Circulant embedding (`GaussianSampler.from_grid`):
+  Dietrich C. R., Newsam G. N. (1997). Fast and exact simulation of stationary Gaussian processes through
+  circulant embedding of the covariance matrix. *SIAM Journal on Scientific Computing* 18(4), 1088–1107.
+  https://doi.org/10.1137/S1064827592240555
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Citation metadata: [CITATION.cff](CITATION.cff).
