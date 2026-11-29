@@ -127,7 +127,7 @@ def main(argv=None):
         ax.set_yticks(y, [f"{c['scenario']} ({c['metric']})" for c in rows], fontsize=7)
         ax.set(xscale='log', xlabel='scenario / reference, geometric mean with 95% CI (< 1: scenario better)')
         fig.tight_layout()
-        fig.savefig(out.with_suffix('.png'), dpi=150)
+        fig.savefig(out.with_suffix('.png'), dpi=150, bbox_inches='tight')
     print(f'\nwritten {out.with_suffix(".json")}, {out.with_suffix(".csv")}' + (', .png' if args.plot else ''))
 
 

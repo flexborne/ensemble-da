@@ -1,0 +1,488 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-11-29T18:38:48+00:00",
+    "python": "3.12.4",
+    "implementation": "CPython",
+    "os": "Darwin 23.0.0",
+    "machine": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logical_cpus": 8,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "ensemble_da": "0.2.0",
+    "blas": {
+      "numpy": {
+        "blas": {
+          "name": "accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "accelerate",
+          "version": "unknown"
+        }
+      },
+      "scipy": {
+        "blas": {
+          "name": "Accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "Accelerate",
+          "version": "unknown"
+        }
+      },
+      "threadpoolctl": "not installed"
+    },
+    "thread_env": {
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "git_commit": "b7bf2cd6667c61f3c970026be5a9f9b307b459c3"
+  },
+  "seeds": 40,
+  "scored_times": [
+    0.25,
+    0.5,
+    0.75,
+    1.0,
+    1.25,
+    1.5
+  ],
+  "scenarios": {
+    "AR(1) error, tau correct (0.5)": {},
+    "AR(1) error, model white (tau 0)": {
+      "tau_model": 0.0
+    },
+    "AR(1) error, model tau 0.15": {
+      "tau_model": 0.15
+    },
+    "AR(1) error, model tau 5": {
+      "tau_model": 5.0
+    },
+    "AR(1) error, model constant": {
+      "tau_model": "inf"
+    },
+    "constant error, estimated as constant": {
+      "tau_true": "inf",
+      "tau_model": "inf"
+    },
+    "constant error, modelled as AR(1) 0.5": {
+      "tau_true": "inf",
+      "tau_model": 0.5
+    },
+    "field only, 20 members, unlocalized": {
+      "q_std": 0.0,
+      "n_members": 20
+    },
+    "field only, 20 members, localized 0.08": {
+      "q_std": 0.0,
+      "n_members": 20,
+      "localization_radius": 0.08
+    }
+  },
+  "summary": {
+    "AR(1) error, tau correct (0.5)": {
+      "filter forecast / free run": [
+        0.20836794084247764,
+        0.19239922092625492,
+        0.22566203003272933
+      ],
+      "smoothed / filtered": [
+        0.9172071111651271,
+        0.8998040805550458,
+        0.9349467322408003
+      ],
+      "spread / RMSE filtered (median)": 0.8541286082810571,
+      "spread / RMSE smoothed (median)": 0.7770355666453747
+    },
+    "AR(1) error, model white (tau 0)": {
+      "filter forecast / free run": [
+        0.23179173852403676,
+        0.2092720498862782,
+        0.2567347626077719
+      ],
+      "smoothed / filtered": [
+        0.9282752593751439,
+        0.9111043895751355,
+        0.945769735090196
+      ],
+      "spread / RMSE filtered (median)": 0.8616402910343626,
+      "spread / RMSE smoothed (median)": 0.7890607813035473
+    },
+    "AR(1) error, model tau 0.15": {
+      "filter forecast / free run": [
+        0.2193762757375099,
+        0.20000097989415302,
+        0.24062857282964203
+      ],
+      "smoothed / filtered": [
+        0.9235067041604692,
+        0.9064626257601895,
+        0.9408712597654999
+      ],
+      "spread / RMSE filtered (median)": 0.8787514157898888,
+      "spread / RMSE smoothed (median)": 0.7905155421316932
+    },
+    "AR(1) error, model tau 5": {
+      "filter forecast / free run": [
+        0.21980213638545054,
+        0.20165545458697584,
+        0.23958181175193738
+      ],
+      "smoothed / filtered": [
+        0.9287288696346425,
+        0.9050552094572447,
+        0.9530217651695508
+      ],
+      "spread / RMSE filtered (median)": 0.7566217537260969,
+      "spread / RMSE smoothed (median)": 0.6698431878902542
+    },
+    "AR(1) error, model constant": {
+      "filter forecast / free run": [
+        0.25212841684427667,
+        0.225567581661594,
+        0.28181682009505177
+      ],
+      "smoothed / filtered": [
+        0.9631705990242053,
+        0.9286843629163363,
+        0.9989374645131408
+      ],
+      "spread / RMSE filtered (median)": 0.544233500421136,
+      "spread / RMSE smoothed (median)": 0.4205779344879233
+    },
+    "constant error, estimated as constant": {
+      "filter forecast / free run": [
+        0.14768329544133135,
+        0.13523465566943443,
+        0.16127785917335022
+      ],
+      "smoothed / filtered": [
+        0.8453729863383834,
+        0.8291321542650167,
+        0.8619319397450966
+      ],
+      "spread / RMSE filtered (median)": 0.8133676199051603,
+      "spread / RMSE smoothed (median)": 0.777889155762514
+    },
+    "constant error, modelled as AR(1) 0.5": {
+      "filter forecast / free run": [
+        0.16525542827256945,
+        0.14931405084391058,
+        0.18289877221333245
+      ],
+      "smoothed / filtered": [
+        0.8835560011149185,
+        0.8649524782385636,
+        0.9025596512492656
+      ],
+      "spread / RMSE filtered (median)": 0.8692762240798451,
+      "spread / RMSE smoothed (median)": 0.8351333727696943
+    },
+    "field only, 20 members, unlocalized": {
+      "filter forecast / free run": [
+        0.44357066540097617,
+        0.41160904658027636,
+        0.4780141176170469
+      ],
+      "smoothed / filtered": [
+        0.9862761467682762,
+        0.9822130650158568,
+        0.9903560361095121
+      ],
+      "spread / RMSE filtered (median)": 0.12640350190879573,
+      "spread / RMSE smoothed (median)": 0.0982577962527979
+    },
+    "field only, 20 members, localized 0.08": {
+      "filter forecast / free run": [
+        0.11205553694599447,
+        0.10377860901128978,
+        0.12099259645009457
+      ],
+      "smoothed / filtered": [
+        0.9325668742982072,
+        0.9242123120857115,
+        0.9409969588867303
+      ],
+      "spread / RMSE filtered (median)": 0.8606407408954148,
+      "spread / RMSE smoothed (median)": 0.8061245319532923
+    }
+  },
+  "comparisons": [
+    {
+      "scenario": "AR(1) error, model white (tau 0)",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "forecast",
+      "geometric_mean_ratio": 1.1131305879922435,
+      "ci95": [
+        1.0654842735611048,
+        1.162907549806176
+      ],
+      "below_1": 9,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model white (tau 0)",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "filtered",
+      "geometric_mean_ratio": 1.004564605141715,
+      "ci95": [
+        0.9914507487610998,
+        1.0178519176717011
+      ],
+      "below_1": 20,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model white (tau 0)",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 1.0166869162325234,
+      "ci95": [
+        0.9965148150509694,
+        1.0372673542094095
+      ],
+      "below_1": 18,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model white (tau 0)",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "velocity",
+      "geometric_mean_ratio": 0.9948526500796055,
+      "ci95": [
+        0.9205003324395041,
+        1.0752106875914245
+      ],
+      "below_1": 21,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 0.15",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "forecast",
+      "geometric_mean_ratio": 1.0533561586373574,
+      "ci95": [
+        1.022570671817874,
+        1.085068472545503
+      ],
+      "below_1": 12,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 0.15",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "filtered",
+      "geometric_mean_ratio": 0.9989760679066564,
+      "ci95": [
+        0.9895427816135154,
+        1.0084992814792864
+      ],
+      "below_1": 20,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 0.15",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 1.0058372692245408,
+      "ci95": [
+        0.9911789392114915,
+        1.020712378095848
+      ],
+      "below_1": 20,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 0.15",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "velocity",
+      "geometric_mean_ratio": 0.9981454540581745,
+      "ci95": [
+        0.9435221354269533,
+        1.0559310799912138
+      ],
+      "below_1": 22,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 5",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "forecast",
+      "geometric_mean_ratio": 1.0544144187255489,
+      "ci95": [
+        1.0200631579286166,
+        1.0899224795786022
+      ],
+      "below_1": 13,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 5",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "filtered",
+      "geometric_mean_ratio": 1.095617280005198,
+      "ci95": [
+        1.0538534766645684,
+        1.1390361666264701
+      ],
+      "below_1": 8,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 5",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 1.1093801886455503,
+      "ci95": [
+        1.0698305868375835,
+        1.150391864002744
+      ],
+      "below_1": 7,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model tau 5",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "velocity",
+      "geometric_mean_ratio": 1.360791755249324,
+      "ci95": [
+        1.2090803026496673,
+        1.5315394660689339
+      ],
+      "below_1": 7,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model constant",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "forecast",
+      "geometric_mean_ratio": 1.2101841853799393,
+      "ci95": [
+        1.1274044295444587,
+        1.2990420510725462
+      ],
+      "below_1": 9,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model constant",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "filtered",
+      "geometric_mean_ratio": 1.4984350195579326,
+      "ci95": [
+        1.3617943364955318,
+        1.64878605209631
+      ],
+      "below_1": 2,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model constant",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 1.5735252570742762,
+      "ci95": [
+        1.441345223485278,
+        1.717826995439415
+      ],
+      "below_1": 1,
+      "seeds": 40
+    },
+    {
+      "scenario": "AR(1) error, model constant",
+      "reference": "AR(1) error, tau correct (0.5)",
+      "metric": "velocity",
+      "geometric_mean_ratio": 2.7403949106924754,
+      "ci95": [
+        2.3901274714198415,
+        3.141993201763456
+      ],
+      "below_1": 0,
+      "seeds": 40
+    },
+    {
+      "scenario": "constant error, estimated as constant",
+      "reference": "constant error, modelled as AR(1) 0.5",
+      "metric": "forecast",
+      "geometric_mean_ratio": 0.892735571579715,
+      "ci95": [
+        0.8522369520511479,
+        0.9351587006942277
+      ],
+      "below_1": 32,
+      "seeds": 40
+    },
+    {
+      "scenario": "constant error, estimated as constant",
+      "reference": "constant error, modelled as AR(1) 0.5",
+      "metric": "filtered",
+      "geometric_mean_ratio": 0.9763324457704792,
+      "ci95": [
+        0.9450815263763962,
+        1.0086167362925746
+      ],
+      "below_1": 25,
+      "seeds": 40
+    },
+    {
+      "scenario": "constant error, estimated as constant",
+      "reference": "constant error, modelled as AR(1) 0.5",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 0.9341400820078837,
+      "ci95": [
+        0.9020636023120335,
+        0.967357169247416
+      ],
+      "below_1": 28,
+      "seeds": 40
+    },
+    {
+      "scenario": "constant error, estimated as constant",
+      "reference": "constant error, modelled as AR(1) 0.5",
+      "metric": "velocity",
+      "geometric_mean_ratio": 0.40863660396380497,
+      "ci95": [
+        0.3332885980067851,
+        0.501018862024413
+      ],
+      "below_1": 36,
+      "seeds": 40
+    },
+    {
+      "scenario": "field only, 20 members, localized 0.08",
+      "reference": "field only, 20 members, unlocalized",
+      "metric": "forecast",
+      "geometric_mean_ratio": 0.2526216129389423,
+      "ci95": [
+        0.2287234804510851,
+        0.27901673758204665
+      ],
+      "below_1": 40,
+      "seeds": 40
+    },
+    {
+      "scenario": "field only, 20 members, localized 0.08",
+      "reference": "field only, 20 members, unlocalized",
+      "metric": "filtered",
+      "geometric_mean_ratio": 0.2220709902920889,
+      "ci95": [
+        0.2000890544259271,
+        0.2464678783694569
+      ],
+      "below_1": 40,
+      "seeds": 40
+    },
+    {
+      "scenario": "field only, 20 members, localized 0.08",
+      "reference": "field only, 20 members, unlocalized",
+      "metric": "smoothed",
+      "geometric_mean_ratio": 0.20997775315523035,
+      "ci95": [
+        0.1887351880725475,
+        0.23361121617221126
+      ],
+      "below_1": 40,
+      "seeds": 40
+    }
+  ]
+}

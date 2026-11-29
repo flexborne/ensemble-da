@@ -1,0 +1,24 @@
+scenario,reference,metric,geometric_mean_ratio,ci95_low,ci95_high,below_1,seeds
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",forecast,1.1131305879922435,1.0654842735611048,1.162907549806176,9,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",filtered,1.004564605141715,0.9914507487610998,1.0178519176717011,20,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",smoothed,1.0166869162325234,0.9965148150509694,1.0372673542094095,18,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",velocity,0.9948526500796055,0.9205003324395041,1.0752106875914245,21,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",forecast,1.0533561586373574,1.022570671817874,1.085068472545503,12,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",filtered,0.9989760679066564,0.9895427816135154,1.0084992814792864,20,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",smoothed,1.0058372692245408,0.9911789392114915,1.020712378095848,20,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",velocity,0.9981454540581745,0.9435221354269533,1.0559310799912138,22,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",forecast,1.0544144187255489,1.0200631579286166,1.0899224795786022,13,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",filtered,1.095617280005198,1.0538534766645684,1.1390361666264701,8,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",smoothed,1.1093801886455503,1.0698305868375835,1.150391864002744,7,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",velocity,1.360791755249324,1.2090803026496673,1.5315394660689339,7,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",forecast,1.2101841853799393,1.1274044295444587,1.2990420510725462,9,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",filtered,1.4984350195579326,1.3617943364955318,1.64878605209631,2,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",smoothed,1.5735252570742762,1.441345223485278,1.717826995439415,1,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",velocity,2.7403949106924754,2.3901274714198415,3.141993201763456,0,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",forecast,0.892735571579715,0.8522369520511479,0.9351587006942277,32,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",filtered,0.9763324457704792,0.9450815263763962,1.0086167362925746,25,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",smoothed,0.9341400820078837,0.9020636023120335,0.967357169247416,28,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",velocity,0.40863660396380497,0.3332885980067851,0.501018862024413,36,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",forecast,0.2526216129389423,0.2287234804510851,0.27901673758204665,40,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",filtered,0.2220709902920889,0.2000890544259271,0.2464678783694569,40,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",smoothed,0.20997775315523035,0.1887351880725475,0.23361121617221126,40,40

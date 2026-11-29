@@ -1,0 +1,398 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-11-29T18:38:39+00:00",
+    "python": "3.12.4",
+    "implementation": "CPython",
+    "os": "Darwin 23.0.0",
+    "machine": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logical_cpus": 8,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "ensemble_da": "0.2.0",
+    "blas": {
+      "numpy": {
+        "blas": {
+          "name": "accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "accelerate",
+          "version": "unknown"
+        }
+      },
+      "scipy": {
+        "blas": {
+          "name": "Accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "Accelerate",
+          "version": "unknown"
+        }
+      },
+      "threadpoolctl": "not installed"
+    },
+    "thread_env": {
+      "VECLIB_MAXIMUM_THREADS": "1"
+    },
+    "git_commit": "b7bf2cd6667c61f3c970026be5a9f9b307b459c3"
+  },
+  "seed": 0,
+  "generation": [
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 20,
+      "repeats": 200,
+      "mean_ratio": 1.027606551001523,
+      "covariance_ratio": 1.011980188157778,
+      "mean_ratio_ci95": 0.03641123213478713,
+      "covariance_ratio_ci95": 0.018886997358485546
+    },
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 50,
+      "repeats": 200,
+      "mean_ratio": 1.0025846875826452,
+      "covariance_ratio": 1.0055502139937766,
+      "mean_ratio_ci95": 0.03506299687621974,
+      "covariance_ratio_ci95": 0.014366992077634753
+    },
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 100,
+      "repeats": 200,
+      "mean_ratio": 0.9826380480668496,
+      "covariance_ratio": 0.9949911197128471,
+      "mean_ratio_ci95": 0.03336546959643799,
+      "covariance_ratio_ci95": 0.011916501801446407
+    },
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 200,
+      "repeats": 200,
+      "mean_ratio": 1.0000744460405389,
+      "covariance_ratio": 1.0004592557726213,
+      "mean_ratio_ci95": 0.03305825860167957,
+      "covariance_ratio_ci95": 0.010127717304788612
+    },
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 500,
+      "repeats": 200,
+      "mean_ratio": 0.9813101800310285,
+      "covariance_ratio": 0.9973953793066588,
+      "mean_ratio_ci95": 0.03293463225134764,
+      "covariance_ratio_ci95": 0.009321632067499424
+    },
+    {
+      "case": "grid, FFT axes (16 x 12, L = 3, 1.5)",
+      "M": 1000,
+      "repeats": 200,
+      "mean_ratio": 1.0127723908455655,
+      "covariance_ratio": 0.9984817559566207,
+      "mean_ratio_ci95": 0.03715040082745063,
+      "covariance_ratio_ci95": 0.009068122259884901
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 20,
+      "repeats": 200,
+      "mean_ratio": 0.8301308704683037,
+      "covariance_ratio": 1.1023134439015074,
+      "mean_ratio_ci95": 0.14769462124787183,
+      "covariance_ratio_ci95": 0.2756834365576465
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 50,
+      "repeats": 200,
+      "mean_ratio": 0.8371296480462656,
+      "covariance_ratio": 0.7173134680301433,
+      "mean_ratio_ci95": 0.1500917069583183,
+      "covariance_ratio_ci95": 0.14030046052693007
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 100,
+      "repeats": 200,
+      "mean_ratio": 0.9729570407185435,
+      "covariance_ratio": 1.1506772886046113,
+      "mean_ratio_ci95": 0.18058421505264338,
+      "covariance_ratio_ci95": 0.2321547586296177
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 200,
+      "repeats": 200,
+      "mean_ratio": 0.7932174983105772,
+      "covariance_ratio": 1.1266021119280978,
+      "mean_ratio_ci95": 0.154787875140184,
+      "covariance_ratio_ci95": 0.24029989478007518
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 500,
+      "repeats": 200,
+      "mean_ratio": 1.1887357492979163,
+      "covariance_ratio": 0.8606673557590699,
+      "mean_ratio_ci95": 0.2308367431991013,
+      "covariance_ratio_ci95": 0.16771100243521095
+    },
+    {
+      "case": "grid, analytic axes (20 x 16, L = 200, 100)",
+      "M": 1000,
+      "repeats": 200,
+      "mean_ratio": 0.8548744053033155,
+      "covariance_ratio": 1.0987495636857738,
+      "mean_ratio_ci95": 0.1491781527027916,
+      "covariance_ratio_ci95": 0.2069960054855594
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 20,
+      "repeats": 200,
+      "mean_ratio": 1.0164986190239838,
+      "covariance_ratio": 1.0003010030606085,
+      "mean_ratio_ci95": 0.054280402498854824,
+      "covariance_ratio_ci95": 0.028421591062369706
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 50,
+      "repeats": 200,
+      "mean_ratio": 0.9845674478169584,
+      "covariance_ratio": 1.0086799634946522,
+      "mean_ratio_ci95": 0.050127396238774546,
+      "covariance_ratio_ci95": 0.027761934026390916
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 100,
+      "repeats": 200,
+      "mean_ratio": 0.9985512356576856,
+      "covariance_ratio": 0.9962286946136238,
+      "mean_ratio_ci95": 0.05469559230296372,
+      "covariance_ratio_ci95": 0.020050569412063447
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 200,
+      "repeats": 200,
+      "mean_ratio": 1.0001451597143478,
+      "covariance_ratio": 1.0107428317665963,
+      "mean_ratio_ci95": 0.05039895685102618,
+      "covariance_ratio_ci95": 0.023072804142873025
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 500,
+      "repeats": 200,
+      "mean_ratio": 1.0054382767759844,
+      "covariance_ratio": 0.9892545446911339,
+      "mean_ratio_ci95": 0.04913019550774555,
+      "covariance_ratio_ci95": 0.018281195189039624
+    },
+    {
+      "case": "scattered coordinates (60 points)",
+      "M": 1000,
+      "repeats": 200,
+      "mean_ratio": 0.992691202183963,
+      "covariance_ratio": 0.9880924693161808,
+      "mean_ratio_ci95": 0.05078724457991692,
+      "covariance_ratio_ci95": 0.01915908300749775
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 20,
+      "repeats": 200,
+      "mean_ratio": 1.0167084434631126,
+      "covariance_ratio": 1.0005669404015118,
+      "mean_ratio_ci95": 0.051929157870649015,
+      "covariance_ratio_ci95": 0.027804047775989764
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 50,
+      "repeats": 200,
+      "mean_ratio": 1.0123618489585928,
+      "covariance_ratio": 1.0049999720837797,
+      "mean_ratio_ci95": 0.04619071810503662,
+      "covariance_ratio_ci95": 0.023525653502015072
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 100,
+      "repeats": 200,
+      "mean_ratio": 1.0207654207542733,
+      "covariance_ratio": 1.011972206131971,
+      "mean_ratio_ci95": 0.05075282698377034,
+      "covariance_ratio_ci95": 0.02077871806170101
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 200,
+      "repeats": 200,
+      "mean_ratio": 0.9951915554743038,
+      "covariance_ratio": 0.9877750719284202,
+      "mean_ratio_ci95": 0.04372741556055717,
+      "covariance_ratio_ci95": 0.017466009145139377
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 500,
+      "repeats": 200,
+      "mean_ratio": 0.9917910510708539,
+      "covariance_ratio": 1.0101490015072943,
+      "mean_ratio_ci95": 0.050536450903605756,
+      "covariance_ratio_ci95": 0.01867790274504542
+    },
+    {
+      "case": "AR(1) trajectory (4 dates x 30 points)",
+      "M": 1000,
+      "repeats": 200,
+      "mean_ratio": 1.0175341077300013,
+      "covariance_ratio": 1.0108087651531144,
+      "mean_ratio_ci95": 0.04966804546576682,
+      "covariance_ratio_ci95": 0.017290620323686737
+    }
+  ],
+  "assimilation": [
+    {
+      "mode": "filter",
+      "M": 20,
+      "repeats": 200,
+      "mean_error": 0.05182753794569578,
+      "covariance_error": 0.025891390370786492,
+      "mean_error_ci95": 0.006219926061411118,
+      "covariance_error_ci95": 0.003952072497621525
+    },
+    {
+      "mode": "filter",
+      "M": 50,
+      "repeats": 200,
+      "mean_error": 0.017053476197345225,
+      "covariance_error": 0.009579271096914994,
+      "mean_error_ci95": 0.0020745316026573057,
+      "covariance_error_ci95": 0.0012025247648034506
+    },
+    {
+      "mode": "filter",
+      "M": 100,
+      "repeats": 200,
+      "mean_error": 0.008573088814572123,
+      "covariance_error": 0.004512899282041669,
+      "mean_error_ci95": 0.001030888396083419,
+      "covariance_error_ci95": 0.0006245861207794277
+    },
+    {
+      "mode": "filter",
+      "M": 200,
+      "repeats": 200,
+      "mean_error": 0.0042925552543563615,
+      "covariance_error": 0.0024006230437033206,
+      "mean_error_ci95": 0.0004957893046252308,
+      "covariance_error_ci95": 0.00030788735887429146
+    },
+    {
+      "mode": "filter",
+      "M": 500,
+      "repeats": 200,
+      "mean_error": 0.0017499050949591193,
+      "covariance_error": 0.0009305323441394428,
+      "mean_error_ci95": 0.00020474354234275934,
+      "covariance_error_ci95": 0.00012351261748006398
+    },
+    {
+      "mode": "filter",
+      "M": 1000,
+      "repeats": 200,
+      "mean_error": 0.0008990395015458503,
+      "covariance_error": 0.0004332605783320517,
+      "mean_error_ci95": 0.00011314399630353152,
+      "covariance_error_ci95": 5.61624868362485e-05
+    },
+    {
+      "mode": "filter",
+      "M": 2000,
+      "repeats": 200,
+      "mean_error": 0.00040162961662453564,
+      "covariance_error": 0.00022784201063218517,
+      "mean_error_ci95": 4.3698987324560874e-05,
+      "covariance_error_ci95": 3.1531403095183724e-05
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 20,
+      "repeats": 200,
+      "mean_error": 0.02443022565032126,
+      "covariance_error": 0.003946007626468578,
+      "mean_error_ci95": 0.0027926348255388547,
+      "covariance_error_ci95": 0.00028871968076220653
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 50,
+      "repeats": 200,
+      "mean_error": 0.009981025405121715,
+      "covariance_error": 0.0015154879595746411,
+      "mean_error_ci95": 0.001175892974822614,
+      "covariance_error_ci95": 0.00010818366586573857
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 100,
+      "repeats": 200,
+      "mean_error": 0.004454809521749601,
+      "covariance_error": 0.000776960865161801,
+      "mean_error_ci95": 0.00043753578120821386,
+      "covariance_error_ci95": 5.824832063344071e-05
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 200,
+      "repeats": 200,
+      "mean_error": 0.0020996380590070428,
+      "covariance_error": 0.0003642584936795597,
+      "mean_error_ci95": 0.00020592578781868247,
+      "covariance_error_ci95": 2.5573324341108167e-05
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 500,
+      "repeats": 200,
+      "mean_error": 0.0008379523051293373,
+      "covariance_error": 0.00015136671788239714,
+      "mean_error_ci95": 8.1314996069639e-05,
+      "covariance_error_ci95": 1.2479236426151348e-05
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 1000,
+      "repeats": 200,
+      "mean_error": 0.00048760906236355704,
+      "covariance_error": 7.442836276044075e-05,
+      "mean_error_ci95": 5.004457306081615e-05,
+      "covariance_error_ci95": 5.641411882783702e-06
+    },
+    {
+      "mode": "smoother (lag inf)",
+      "M": 2000,
+      "repeats": 200,
+      "mean_error": 0.0002133588975373411,
+      "covariance_error": 3.8140570911269503e-05,
+      "mean_error_ci95": 1.82310163697835e-05,
+      "covariance_error_ci95": 3.099101242957276e-06
+    }
+  ],
+  "slopes": {
+    "filter": {
+      "mean_error": -1.0302577780613857,
+      "covariance_error": -1.0262697187903123
+    },
+    "smoother (lag inf)": {
+      "mean_error": -1.023678750922604,
+      "covariance_error": -1.0077104021716816
+    }
+  }
+}
