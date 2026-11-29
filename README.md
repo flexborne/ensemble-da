@@ -139,8 +139,8 @@ Xf = generate_ensemble(forecast_state, 50, sampler=sampler, transform='log', rng
 X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, transform='log', rng=42)
 ```
 
-- **Samplers** draw $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance $A A^\top$: `from_std`
-  (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
+- **The generator** `GaussianSampler` draws $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance
+  $A A^\top$; $A$ comes from `from_std` (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
   (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
   $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$) by one
   spectral representation, positive semi-definite by construction: the square root of the periodized
@@ -218,8 +218,9 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
   generation (dense factors, FFT grids, trajectories) with peak memory and accuracy; raw results in
   [benchmarks/results/](benchmarks/results/).
 - **Convergence** ([benchmarks/convergence.py](benchmarks/convergence.py)): generated ensembles against
-  the exact expectations E‖x̄ − μ‖² = tr B / M and E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) for grid,
-  coordinate and AR(1) trajectory samplers (ratio ≈ 1; an occasional point outside its 95% interval is expected), and the filter and
+  the exact expectations E‖x̄ − μ‖² = tr B / M and E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) in four
+  cases of the generator — grid axes by FFT, grid axes by the harmonics factor, scattered coordinates,
+  AR(1) trajectory (ratio ≈ 1; an occasional point outside its 95% interval is expected), and the filter and
   smoother on a linear Gaussian model against the exact posteriors (errors fall like 1/M; fitted
   log-log slopes about −1). The conditional analysis covariance for a fixed forecast,
   E[cov X^a | X^f] = (I − KH) B (I − KH)ᵀ + K R Kᵀ, is a test (`tests/test_assimilate.py`).

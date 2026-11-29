@@ -1,12 +1,12 @@
 """Statistical convergence against exact references as the ensemble grows.
 
 Generation: M independent Gaussian members with covariance B satisfy E||mean - mu||^2 = tr(B) / M and,
-for the unbiased sample covariance, E||B_hat - B||_F^2 = (||B||_F^2 + tr(B)^2) / (M - 1). For each sampler
-the script reports the mean error over the repetitions divided by that expectation, with a 95% interval
-(about 1 when the sampler has the stated covariance): grid axes by FFT, grid axes by the leading-harmonics factor,
-scattered coordinates, and an AR(1) trajectory (its joint space-time covariance). The interval assumes a
-roughly normal mean over the repetitions; for a nearly rank-one B the error is a skewed chi-square with few
-degrees of freedom and needs many more repetitions.
+for the unbiased sample covariance, E||B_hat - B||_F^2 = (||B||_F^2 + tr(B)^2) / (M - 1). For four cases of
+the generator the script reports the mean error over the repetitions divided by that expectation, with a 95%
+interval (about 1 when the generator has the stated covariance): grid axes by FFT, grid axes by the
+leading-harmonics factor, scattered coordinates, and an AR(1) trajectory (its joint space-time covariance).
+The interval assumes a roughly normal mean over the repetitions; for a nearly rank-one B the error is a
+skewed chi-square with few degrees of freedom and needs many more repetitions.
 
 Assimilation: a linear Gaussian model with process noise and exact Kalman filter / smoother posteriors
 (the joint Gaussian of the trajectory conditioned on the observations up to t + lag). The ensemble mean
