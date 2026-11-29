@@ -213,17 +213,26 @@ def test_periodic_axis_at_extreme_correlation_lengths(ratio):
     assert np.abs(operator_covariance(s) - ref).max() < 1e-12
 
 
-def test_too_small_embedding_is_detected():
-    from ensemble_da.sampling import _axis_spectrum
-    with pytest.raises(ValueError, match='positive semi-definite'):
-        _axis_spectrum(10, 1.0, 20.0, False, 18)                  # minimal embedding of a long kernel
+def test_periodized_spectrum_is_non_negative_and_reproduces_the_open_kernel():
+    """FFT axes use the periodized kernel: non-negative by construction; on an open axis the period from
+    _embedding_size keeps every element of the correlation within eps of exp(-(d/L)^2)."""
+    from ensemble_da.sampling import _embedding_size, _periodic_spectrum
+    worst = 0.0
+    for n in (2, 9, 100, 1025, 4000):
+        for ratio in np.logspace(-4, 3, 15):
+            P = _embedding_size(n, 1.0, ratio, False) if n > 1024 else max(n, n - 1 + int(np.ceil(6.07 * ratio)))
+            lam = _periodic_spectrum(P, 1.0, ratio)
+            assert lam.min() >= 0.0
+            row = np.fft.irfft(lam, n=P)[:n]                           # first row of the circulant covariance
+            worst = max(worst, np.abs(row - np.exp(-((np.arange(n) / ratio) ** 2))).max())
+    assert worst < 1e-14
 
 
 def test_embedding_size_is_checked_before_allocation():
     with pytest.raises(ValueError, match='max_points'):                # a long axis, kernel far beyond it
         GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=1e9)
     with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=3000)
+        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=2000)
 
 
 def test_long_correlation_on_a_multi_axis_grid():

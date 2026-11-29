@@ -55,9 +55,9 @@ def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
 
 def _nonnegative(lam, size, what) -> np.ndarray:
     """Eigenvalues of a positive semi-definite matrix of dimension `size`, with rounding-level negative
-    values set to zero. Accepted: size * eps * max(lam), the error bound of a symmetric eigensolver or a
-    DFT of `size` terms (and of matrix entries assembled to machine precision); anything more negative
-    means the matrix is not positive semi-definite."""
+    values set to zero. Accepted: size * eps * max(lam), the error bound of a symmetric eigensolver (and of
+    matrix entries assembled to machine precision); anything more negative means the matrix is not
+    positive semi-definite."""
     if lam.size and lam.min() < -size * EPS * max(lam.max(), 0.0):
         raise ValueError(f'{what} is not positive semi-definite (eigenvalue {lam.min():.3g}, largest {lam.max():.3g})')
     return np.maximum(lam, 0.0)
@@ -76,46 +76,39 @@ def _dense_axis(n, periodic) -> bool:
 
 
 def _embedding_size(n, spacing, length, periodic) -> int:
-    """White-noise points of one axis: n for a dense factor or a periodic axis (the circle itself), else the
-    circulant embedding, P >= 2(n - 1) and far enough (DECAY lengths) that the kernel has vanished at the wrap."""
+    """White-noise points of one axis: n for a dense factor or a periodic axis (the circle itself); for a
+    long open axis the period P >= n - 1 + DECAY L/h of a periodized kernel whose nearest image lies at
+    least DECAY correlation lengths from every pair of grid points, so it differs from the open-axis
+    correlation by less than eps."""
     if _dense_axis(n, periodic) or periodic:
         return n
-    return fft.next_fast_len(2 * max(n - 1, ceil(DECAY * length / spacing)), real=True)
+    return fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
+
+
+def _periodic_spectrum(P, spacing, length) -> np.ndarray:
+    """Eigenvalues 0..P//2 (the rest mirror them) of the unit-variance periodized Gaussian on P points of
+    period P * spacing, summed directly (Poisson): w_q = sum_m exp(-(pi s (q/P + m))^2), s = L / spacing,
+    normalized so the variance is 1 - non-negative by construction. For s <= 1/DECAY the correlations
+    between distinct points sum below eps: the identity's spectrum."""
+    s = length / spacing
+    if P == 1 or s <= 1 / DECAY:
+        return np.ones(P // 2 + 1)
+    q, terms = fft.fftfreq(P), ceil(0.5 + DECAY / (np.pi * s))
+    w = sum(np.exp(-((np.pi * s * (q + m)) ** 2)) for m in range(-terms, terms + 1))
+    return (w * (P / w.sum()))[:P // 2 + 1]
 
 
 def _axis_operator(a, d, n, spacing, length, periodic, P):
     """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): a dense factor of the
-    axis correlation (exact, any correlation length), or a circulant square root by FFT (long or periodic
-    axes; the embedding is cropped back to n points)."""
+    axis correlation (exact, any correlation length), or the circulant square root of the periodized
+    kernel by FFT (periodic axes, and long open axes cropped back to n points)."""
     if _dense_axis(n, periodic):
         w, V = np.linalg.eigh(toeplitz(np.exp(-((np.arange(n) * spacing / length) ** 2))))
         A = V * np.sqrt(_nonnegative(w, n, 'axis correlation'))
         return lambda F: np.moveaxis(np.tensordot(A, F, axes=([1], [a])), 0, a)
-    half = np.sqrt(_axis_spectrum(n, spacing, length, periodic, P)).reshape((-1,) + (1,) * (d - a))
+    half = np.sqrt(_periodic_spectrum(P, spacing, length)).reshape((-1,) + (1,) * (d - a))
     crop = (slice(None),) * a + (slice(0, n),)
     return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
-
-
-def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
-    """Eigenvalues 0..P//2 (the rest mirror them) of the symmetric circulant matrix of one FFT axis.
-
-    Periodic axis (P = n): the periodized Gaussian of period n * spacing, its eigenvalues summed directly
-    (Poisson), w_q = sum_m exp(-(pi s (q/n + m))^2) with s = L / spacing, normalized to unit variance -
-    non-negative by construction. For s <= 1/DECAY the off-diagonal correlations sum below eps and the
-    spectrum is the identity's. Open axis: the Gaussian correlation embedded in P >= 2(n - 1) points
-    (Dietrich & Newsam 1997), rounding-level negative eigenvalues cleared."""
-    if n == 1:
-        return np.ones(1)
-    if periodic:
-        s = length / spacing
-        if s <= 1 / DECAY:
-            return np.ones(n // 2 + 1)
-        q, terms = fft.fftfreq(n), ceil(0.5 + DECAY / (np.pi * s))
-        w = sum(np.exp(-((np.pi * s * (q + m)) ** 2)) for m in range(-terms, terms + 1))
-        return (w * (n / w.sum()))[:n // 2 + 1]
-    j = np.arange(P)
-    lam = fft.rfft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
-    return _nonnegative(lam, P, 'circulant embedding')
 
 
 class GaussianSampler:
