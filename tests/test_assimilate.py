@@ -101,3 +101,27 @@ def test_window_matches_the_reference_solution_of_the_stacked_problem():
     ref = reference_analysis(B, H, np.repeat(y[:, None], M, 1), block_diag(*[o.covariance for o in obs]), Z)
     assert np.allclose(np.log(res.analysis), ref[2 * n:], atol=1e-9)
     assert res.diagnostics['n_state'] == n and res.diagnostics['window_times'] == 3
+
+
+@pytest.mark.parametrize('localized', [False, True])
+def test_conditional_analysis_covariance(localized):
+    """A fixed forecast ensemble analysed many times, only the observation perturbations differing:
+    E[cov(Xa) | Xf] = (I - K H) B (I - K H)^T + K R K^T with B the forecast sample covariance and K the gain
+    actually used (localized); unlocalized this is B - B H^T (H B H^T + R)^-1 H B. Independent reference."""
+    rng = np.random.default_rng(3)
+    n, M, idx = 6, 10, np.array([1, 4])
+    Xf = np.cumsum(rng.standard_normal((n, M)), axis=0)
+    R, y = np.array([[0.3, 0.05], [0.05, 0.2]]), np.array([0.5, -0.4])
+    loc = Localization(horizontal=np.arange(n, dtype=float)[:, None], horizontal_radius=2.0) if localized else None
+    B = np.cov(Xf)
+    Bl = B * loc.matrix() if localized else B
+    H = np.eye(n)[idx]
+    K = np.linalg.solve(H @ Bl @ H.T + R, H @ Bl).T
+    expected = (np.eye(n) - K @ H) @ B @ (np.eye(n) - K @ H).T + K @ R @ K.T
+    if not localized:
+        np.testing.assert_allclose(expected, B - B @ H.T @ np.linalg.solve(H @ B @ H.T + R, H @ B), atol=1e-12)
+    covs = np.array([np.cov(assimilate(Xf, y, idx, R, localization=loc, rng=seed).analysis) for seed in range(4000)])
+    mean, se = covs.mean(axis=0), covs.std(axis=0, ddof=1) / np.sqrt(len(covs))
+    assert np.all(np.abs(mean - expected) <= 6 * se + 1e-12)
+    unperturbed = np.cov(assimilate(Xf, y, idx, R, localization=loc, perturb=False).analysis)
+    assert np.abs(unperturbed - expected).max() > 20 * se.max()          # the test sees missing perturbations

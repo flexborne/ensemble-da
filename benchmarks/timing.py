@@ -6,9 +6,9 @@ therefore imported inside measure() only.
 from __future__ import annotations
 
 import argparse
-import gc
 import os
 import time
+import timeit
 
 THREAD_VARS = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
                'BLIS_NUM_THREADS', 'NUMEXPR_NUM_THREADS')
@@ -29,41 +29,31 @@ def parse_and_pin(description, repeats, warmup, argv=None):
     return args
 
 
-def _calls_per_sample(fn):
+def _calls_per_sample(timer):
     k = 1
-    while True:
-        t0 = time.perf_counter()
-        for _ in range(k):
-            fn()
-        if time.perf_counter() - t0 >= SAMPLE_SECONDS or k >= 4096:
-            return k
+    while timer.timeit(k) < SAMPLE_SECONDS and k < 4096:
         k *= 2
+    return k
 
 
 def measure(fns, repeats, warmup):
     """Interleaved timing: every repeat takes one sample of each stage in turn; each sample averages
-    enough calls to last SAMPLE_SECONDS; the garbage collector is off while timing."""
+    enough calls to last SAMPLE_SECONDS (timeit, garbage collector off during the calls)."""
     import numpy as np
 
     for fn in fns.values():
         for _ in range(warmup):
             fn()
-    calls = {name: _calls_per_sample(fn) for name, fn in fns.items()}
+    timers = {name: timeit.Timer(fn) for name, fn in fns.items()}
+    calls = {name: _calls_per_sample(timer) for name, timer in timers.items()}
     wall = {name: [] for name in fns}
     cpu = {name: [] for name in fns}
-    gc.collect()
-    gc.disable()
-    try:
-        for _ in range(repeats):
-            for name, fn in fns.items():
-                c0, t0 = time.process_time(), time.perf_counter()
-                for _ in range(calls[name]):
-                    fn()
-                dt = time.perf_counter() - t0
-                wall[name].append(dt / calls[name])
-                cpu[name].append((time.process_time() - c0) / dt)
-    finally:
-        gc.enable()
+    for _ in range(repeats):
+        for name, timer in timers.items():
+            c0 = time.process_time()
+            dt = timer.timeit(calls[name])
+            wall[name].append(dt / calls[name])
+            cpu[name].append((time.process_time() - c0) / dt)
     stats = {}
     for name, s in wall.items():
         s = np.asarray(s)

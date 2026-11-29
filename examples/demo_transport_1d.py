@@ -33,7 +33,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from transport1d import Transport1D  # noqa: E402
 
-from ensemble_da import (GaussianSampler, Observations, ar1_step, generate_ensemble,  # noqa: E402
+from ensemble_da import (GaussianSampler, Localization, Observations, ar1_step, generate_ensemble,  # noqa: E402
                          observation_covariance, run_sequential)
 
 N_CELLS, N_MEMBERS = 200, 100
@@ -49,19 +49,21 @@ def rmse(estimate, truth) -> float:
     return float(np.sqrt(np.mean((estimate - truth) ** 2)))
 
 
-def setup(seed):
+def setup(seed, *, tau_true=TAU, tau_model=TAU, q_std=Q_STD, n_members=N_MEMBERS):
+    """Truth, observations, initial ensemble and forecast function. tau_true drives the truth's velocity
+    error, tau_model the members' (the error model the forecast assumes); defaults: the canonical case."""
     truth_seq, ens_seq, model_seq, obs_seq, da_seq = np.random.SeedSequence(seed).spawn(5)
     model = Transport1D(N_CELLS)
     prior = GaussianSampler.from_grid(N_CELLS, std=LOG_STD, spacing=1.0 / N_CELLS, correlation_length=CORR_LENGTH,
                                       periodic=True)
-    q_error = GaussianSampler.from_std([Q_STD])
+    q_error = GaussianSampler.from_std([q_std])
 
     truth_rng = np.random.default_rng(truth_seq)                      # truth: a draw of the same prior
     c = np.exp(prior.sample(1, rng=truth_rng)[:, 0])
     q = q_error.sample(1, rng=truth_rng)[0, 0]
     truths, velocity = {TIMES[0]: c}, {TIMES[0]: q}
     for t0, t1 in pairwise(TIMES):
-        q = ar1_step(q, q_error.sample(1, rng=truth_rng)[0, 0], dt=t1 - t0, tau=TAU)
+        q = ar1_step(q, q_error.sample(1, rng=truth_rng)[0, 0], dt=t1 - t0, tau=tau_true)
         truths[t1] = c = model.propagate(c, t1 - t0, U0 + q)
         velocity[t1] = q
 
@@ -72,24 +74,36 @@ def setup(seed):
                     for t in TIMES}                                   # log c observed, errors in log space
 
     ens_rng = np.random.default_rng(ens_seq)                          # members around log c = 0 (median 1)
-    Z0 = np.vstack([generate_ensemble(np.zeros(N_CELLS), N_MEMBERS, sampler=prior, rng=ens_rng),
-                    q_error.sample(N_MEMBERS, rng=ens_rng)])
+    Z0 = np.vstack([generate_ensemble(np.zeros(N_CELLS), n_members, sampler=prior, rng=ens_rng),
+                    q_error.sample(n_members, rng=ens_rng)])
 
     def new_forecast():                     # the same model-error draws in every run, so the runs are paired
         model_rng = np.random.default_rng(model_seq)
 
         def forecast(Z, t0, t1):                                      # z = [log c; q]; one call per interval
-            q = ar1_step(Z[-1], q_error.sample(Z.shape[1], rng=model_rng)[0], dt=t1 - t0, tau=TAU)
+            q = ar1_step(Z[-1], q_error.sample(Z.shape[1], rng=model_rng)[0], dt=t1 - t0, tau=tau_model)
             return np.vstack([np.log(model.propagate(np.exp(Z[:-1]), t1 - t0, U0 + q)), q])
         return forecast
 
     return model, Z0, truths, velocity, observations, new_forecast, da_seq
 
 
-def run(seed=1) -> dict:
-    model, Z0, truths, velocity, observations, new_forecast, da_seq = setup(seed)
+def spread_ratio(states, truths) -> float:
+    """Ensemble spread / RMSE of the mean in log space over the scored times (1: calibrated)."""
+    Z = {t: states[t][:-1] for t in SCORED}
+    spread = np.mean([np.sqrt(np.mean(Z[t].var(axis=1, ddof=1))) for t in SCORED])
+    return float(spread / np.mean([rmse(Z[t].mean(axis=1), np.log(truths[t])) for t in SCORED]))
+
+
+def run(seed=1, *, localization_radius=None, **setup_kwargs) -> dict:
+    """One experiment; localization_radius localizes the field (only meaningful without a velocity error in
+    the state, setup_kwargs q_std=0: a global q correlated with every cell would make it indefinite)."""
+    model, Z0, truths, velocity, observations, new_forecast, da_seq = setup(seed, **setup_kwargs)
+    localization = None if localization_radius is None else Localization(
+        horizontal=np.append(model.x, 0.5)[:, None], horizontal_radius=localization_radius)
     free = run_sequential(new_forecast(), Z0, TIMES, {})
-    out = run_sequential(new_forecast(), Z0, TIMES, observations, lag=LAG, rng=np.random.default_rng(da_seq))
+    out = run_sequential(new_forecast(), Z0, TIMES, observations, lag=LAG, localization=localization,
+                         rng=np.random.default_rng(da_seq))
     estimates = {'free run': free.forecasts, 'forecast': out.forecasts, 'filtered': out.filtered,
                  'smoothed': out.smoothed}
     errors = {name: {float(t): rmse(np.exp(Z[:-1]).mean(axis=1), truths[t]) for t, Z in states.items()}
@@ -101,7 +115,8 @@ def run(seed=1) -> dict:
               'filtered_mean': np.exp(out.filtered[t_plot][:-1]).mean(axis=1).tolist(),
               'smoothed_mean': np.exp(out.smoothed[t_plot][:-1]).mean(axis=1).tolist(),
               'obs_x': model.x[last.indices].tolist(), 'obs': np.exp(last.values).tolist()}
-    return {'seed': seed, 'errors': errors, 'fields': fields,
+    spread = {name: spread_ratio(states, truths) for name, states in estimates.items() if name != 'free run'}
+    return {'seed': seed, 'errors': errors, 'spread_ratio': spread, 'fields': fields,
             'setup': {'n_cells': N_CELLS, 'n_members': N_MEMBERS, 'log_std': LOG_STD, 'correlation_length': CORR_LENGTH,
                       'velocity_error_std': Q_STD, 'tau': TAU, 'obs_log_std': OBS_LOG_STD, 'lag': LAG,
                       'times': TIMES.tolist(), 'scored_times': SCORED}}

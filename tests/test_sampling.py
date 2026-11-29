@@ -350,3 +350,24 @@ def test_infinite_spatial_parameters_are_rejected():
                   lambda: gaussian_covariance(np.arange(3.0), std=1.0, correlation_length=np.inf)):
         with pytest.raises(ValueError, match='finite'):
             build()
+
+
+def test_automatic_choice_is_exact_on_both_sides_of_the_switch():
+    """The FFT / analytic choice changes only accuracy at rounding level and cost, not the covariance."""
+    from ensemble_da.sampling import _axis_plan
+    n, ratios = 40, np.logspace(0, 2, 200)
+    k = [_axis_plan(n, 1.0, r, False)[1] is not None for r in ratios].index(True)    # first analytic ratio
+    for ratio in ratios[k - 1:k + 1]:
+        s = GaussianSampler.from_grid(n, std=1.0, spacing=1.0, correlation_length=ratio)
+        assert _rel(operator_covariance(s), kernel(np.arange(n, dtype=float), 1.0, ratio)) < 1e-13
+
+
+def test_mixed_analytic_and_fft_axes_and_declared_variance():
+    from ensemble_da.sampling import _axis_plan
+    shape, length = (30, 24), (1.0, 300.0)
+    assert _axis_plan(30, 1.0, 1.0, False)[1] is None and _axis_plan(24, 1.0, 300.0, False)[1] is not None
+    std = np.linspace(0.5, 2.0, 720)
+    s = GaussianSampler.from_grid(shape, std=std, spacing=1.0, correlation_length=length)
+    C = operator_covariance(s)
+    assert _rel(C, kernel(grid_points(shape, 1.0), std, length)) < 1e-13
+    np.testing.assert_allclose(np.diag(C), s.variance, rtol=1e-13)
