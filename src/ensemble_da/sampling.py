@@ -7,11 +7,11 @@ the sample afterwards. Forecast models stay outside the package.
 """
 from __future__ import annotations
 
-from math import ceil, log1p, prod, sqrt
+from math import ceil, log1p, log2, prod, sqrt
 from operator import index
 
 import numpy as np
-from scipy import fft, special
+from scipy import fft
 from scipy.spatial.distance import cdist
 
 from .covariance import check_symmetric
@@ -91,44 +91,48 @@ def _periodic_spectrum(P, spacing, length) -> np.ndarray:
     return (w * (P / w.sum()))[:P // 2 + 1]
 
 
-def _taylor_rank(n, spacing, length, limit):
-    """Columns of the analytic factor of an open axis: the smallest r <= limit with truncation bound
-    P(K >= r) <= eps, K ~ Poisson(2 U^2), U = (n - 1) spacing / (2 L) (every element's remainder is at most
-    this tail); None if no r up to limit suffices."""
-    lam = 2.0 * ((n - 1) * spacing / (2.0 * length)) ** 2
-    r = np.arange(1, limit + 1)
-    ok = np.flatnonzero(special.gammainc(r, lam) <= EPS)
-    return int(r[ok[0]]) if ok.size else None
+def _leading_harmonics(P, lam):
+    """(K, r): harmonics 0..K-1 carry all but at most eps * P of the spectrum's weight (so dropping the rest
+    changes each covariance element by at most eps), and r real factor columns represent them."""
+    weight = lam.copy()
+    weight[1:(P + 1) // 2] *= 2                    # harmonics 0 < k < P/2 appear twice in the full spectrum
+    tail = np.cumsum(weight[::-1])[::-1]           # tail[k]: weight of the harmonics k, k + 1, ...
+    below = np.flatnonzero(tail <= EPS * P)
+    K = int(below[0]) if below.size else lam.size
+    return K, 1 + 2 * (min(K, (P + 1) // 2) - 1) + int(P % 2 == 0 and K > P // 2)
 
 
-def _taylor_factor(n, spacing, length, r) -> np.ndarray:
-    """(n, r) factor of exp(-(x_i - x_j)^2 / L^2) on an open axis: with u = (x - centre) / L,
-    exp(-(u_i - u_j)^2) = sum_k a_k(u_i) a_k(u_j), a_k(u) = exp(-u^2) (sqrt(2) u)^k / sqrt(k!) (the Taylor
-    series of exp(2 u_i u_j)), positive semi-definite by construction; rows normalized to unit variance."""
-    u = (np.arange(n) - (n - 1) / 2) * spacing / length
-    A = np.empty((n, r))
-    A[:, 0] = np.exp(-u ** 2)
-    for k in range(1, r):
-        A[:, k] = A[:, k - 1] * u * sqrt(2.0 / k)
-    return A / np.sqrt(np.einsum('ij,ij->i', A, A))[:, None]
+def _harmonics_factor(n, P, lam, K) -> np.ndarray:
+    """The circulant square root evaluated at the n grid points from harmonics 0..K-1: columns
+    sqrt(lam_0 / P), sqrt(2 lam_k / P) cos(2 pi k i / P), sqrt(2 lam_k / P) sin(2 pi k i / P) and the
+    Nyquist term, so A A^T is the circulant covariance less the dropped harmonics."""
+    k = np.arange(1, min(K, (P + 1) // 2))
+    phase = 2 * np.pi * np.outer(np.arange(n), k) / P
+    scale = np.sqrt(2 * lam[k] / P)
+    columns = [np.full((n, 1), np.sqrt(lam[0] / P)), np.cos(phase) * scale, np.sin(phase) * scale]
+    if P % 2 == 0 and K > P // 2:
+        columns.append((np.sqrt(lam[P // 2] / P) * (-1.0) ** np.arange(n))[:, None])
+    return np.hstack(columns)
 
 
 def _axis_plan(n, spacing, length, periodic):
-    """(white-noise points, analytic factor or None) of one grid axis. FFT: the circulant square root of
-    the periodized kernel, on the circle itself for a periodic axis, otherwise on P >= n - 1 + DECAY L/h
-    points (the nearest image then lies DECAY correlation lengths from every pair of grid points, so each
-    element is within eps of the open-axis kernel). An open axis uses the analytic factor instead when it
-    needs fewer white-noise values than the embedding (long correlations)."""
-    if periodic:
-        return n, None
-    P = fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
-    r = _taylor_rank(n, spacing, length, min(n, P - 1))
-    return (P, None) if r is None else (r, _taylor_factor(n, spacing, length, r))
+    """(white-noise points, factor or None) of one grid axis: the circulant square root of the periodized
+    kernel, on the circle itself for a periodic axis, otherwise on P >= n - 1 + DECAY L/h points (the
+    nearest image then lies DECAY correlation lengths from every pair of grid points, so each element is
+    within eps of the open-axis kernel). It is applied by FFT, or as the equivalent factor of its leading
+    harmonics when that takes fewer operations (n r <= P log2 P; long correlations concentrate the spectrum
+    in a few harmonics)."""
+    P = n if periodic else fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
+    lam = _periodic_spectrum(P, spacing, length)
+    K, r = _leading_harmonics(P, lam)
+    if r < P and n * r <= P * log2(P):
+        return r, _harmonics_factor(n, P, lam, K)
+    return P, None
 
 
 def _axis_operator(a, d, n, spacing, length, size, factor):
-    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): the analytic factor, or
-    the circulant square root of the periodized kernel by FFT, cropped back to n points."""
+    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): the factor of the leading
+    harmonics, or the circulant square root of the periodized kernel by FFT, cropped back to n points."""
     if factor is not None:
         return lambda F: np.moveaxis(np.tensordot(factor, F, axes=([1], [a])), 0, a)
     half = np.sqrt(_periodic_spectrum(size, spacing, length)).reshape((-1,) + (1,) * (d - a))
@@ -198,9 +202,10 @@ class GaussianSampler:
                   max_points=MAX_WORK_VALUES) -> GaussianSampler:
         """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of any number of axes, sampled axis by
         axis (C = C_1 x ... x C_d) without forming the grid covariance; each axis reproduces its correlation to
-        within eps per element (plus rounding), both methods positive semi-definite by construction: the FFT
-        square root of the periodized kernel (periodic axes on the circle itself, open axes on an embedding),
-        or for open axes with long correlations an analytic low-rank factor, whichever needs less white noise.
+        within eps per element (plus rounding). One spectral representation, positive semi-definite by
+        construction: the circulant square root of the periodized kernel (periodic axes on the circle itself,
+        open axes on an embedding), applied by FFT or, for spectra concentrated in few harmonics (long
+        correlations), as the equivalent factor of those harmonics when that takes fewer operations.
 
         spacing, correlation_length, periodic: scalars or one value per axis. std: a scalar, an array of the
         grid shape, or (n,) in C order. Samples are (n, M), n = prod(shape), in C order. The white noise per

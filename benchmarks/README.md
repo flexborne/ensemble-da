@@ -72,10 +72,10 @@ Times `GaussianSampler` preparation (eigendecomposition of a dense covariance, o
 factors and spectra of a grid) and one `sample` call of M members, separately, with the
 peak traced memory of each (`tracemalloc`, NumPy allocations, output included). Configurations:
 dense Gaussian covariances n ∈ {100, 1000, 2000} (M ∈ {20, 50, 100} at n = 1000), a rank-50 factor,
-independent errors; grids (each axis uses the FFT square root of the periodized kernel or, for long
-correlations on an open axis, the analytic low-rank factor, whichever needs less white noise): 1-D
+independent errors; grids (each axis applies the square root of the periodized kernel's spectrum by FFT
+or, for long correlations, as the factor of its leading harmonics, whichever needs less white noise): 1-D
 100 000 (L = 50 steps), 2-D 256 × 256 open and periodic with L = 10, 2-D 2048 × 256, 3-D
-64 × 64 × 32 (L = 4), 2-D 128 × 128 with L = 500 and 1000 steps (analytic factors), and AR(1)
+64 × 64 × 32 (L = 4), 2-D 128 × 128 with L = 500 and 1000 steps (harmonics factors), and AR(1)
 trajectories of T ∈ {8, 32, 100} dates on a 4096-point grid. Accuracy: the
 relative Frobenius error of A Aᵀ against the target covariance for the dense models, and the sample
 variance against the target for all (exact covariance reproduction of every sampler, including
@@ -94,7 +94,7 @@ pinning and the measurement in [timing.py](timing.py).
 Generation: for M independent Gaussian members with covariance B, E‖x̄ − μ‖² = tr B / M and, for the
 unbiased sample covariance, E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1). Over 200 repetitions per M ∈
 {20, …, 1000} the mean of each error divided by its expectation is reported with a 95% interval for a grid
-with FFT axes, a grid with analytic axes, scattered coordinates and an AR(1) trajectory (exact joint
+with FFT axes, a grid with leading-harmonics axes, scattered coordinates and an AR(1) trajectory (exact joint
 space-time covariance). The interval assumes a roughly normal mean of the repetitions; the errors are
 skewed chi-squares, so an occasional point outside it is expected (checked with 3000 repetitions where it
 happened). Assimilation: the filter and the full smoother on a 2-component linear Gaussian model with

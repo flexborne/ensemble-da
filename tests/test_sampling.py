@@ -100,7 +100,7 @@ def test_gaussian_covariance_and_coordinate_sampler(points, std, length):
 @pytest.mark.parametrize('method', ['automatic', 'fft axes'])
 def test_grid_sampler_is_the_exact_grid_kernel(shape, spacing, length, method, monkeypatch):
     if method == 'fft axes':
-        monkeypatch.setattr('ensemble_da.sampling._taylor_rank', lambda *args: None)
+        monkeypatch.setattr('ensemble_da.sampling._leading_harmonics', lambda P, lam: (lam.size, P))
     std = np.linspace(0.5, 2.0, int(np.prod(shape)))
     s = GaussianSampler.from_grid(shape, std=std.reshape(shape), spacing=spacing, correlation_length=length)
     ref = kernel(grid_points(shape, spacing), std, length)
@@ -200,7 +200,7 @@ def test_trajectory_limits_and_log_mode():
 @pytest.mark.parametrize('method', ['automatic', 'fft axes'])
 def test_open_axis_at_extreme_correlation_lengths(ratio, method, monkeypatch):
     if method == 'fft axes':
-        monkeypatch.setattr('ensemble_da.sampling._taylor_rank', lambda *args: None)
+        monkeypatch.setattr('ensemble_da.sampling._leading_harmonics', lambda P, lam: (lam.size, P))
     s = GaussianSampler.from_grid(9, std=1.0, spacing=1.0, correlation_length=ratio)
     assert _rel(operator_covariance(s), kernel(np.arange(9.0), 1.0, ratio)) < 1e-12
 
@@ -229,32 +229,49 @@ def test_periodized_spectrum_is_non_negative_and_reproduces_the_open_kernel():
 
 
 @pytest.mark.parametrize('n, ratio', [(128, 32.0), (128, 500.0), (1024, 500.0), (1024, 2000.0), (1025, 2000.0),
-                                      (10_000, 1e5), (1, 3.0)])
-def test_analytic_factor_of_long_correlations(n, ratio):
-    """The truncated Taylor factor reproduces exp(-(d/L)^2) to rounding, with a small rank for long L."""
-    from ensemble_da.sampling import _taylor_factor, _taylor_rank
-    r = _taylor_rank(n, 1.0, ratio, n)
-    A = _taylor_factor(n, 1.0, ratio, r)
+                                      (10_000, 1e5), (4096, 60.0)])
+@pytest.mark.parametrize('periodic', [False, True])
+def test_leading_harmonics_factor(n, ratio, periodic):
+    """The factor of the leading harmonics (the FFT's spectral square root, truncated below eps) reproduces
+    the (periodized) kernel to rounding with few columns."""
+    from ensemble_da.sampling import DECAY, _harmonics_factor, _leading_harmonics, _periodic_spectrum
+    P = n if periodic else max(n, n - 1 + int(np.ceil(DECAY * ratio)))
+    lam = _periodic_spectrum(P, 1.0, ratio)
+    K, r = _leading_harmonics(P, lam)
+    A = _harmonics_factor(n, P, lam, K)
+    assert A.shape == (n, r) and r < 300
     rows = np.unique(np.linspace(0, n - 1, min(n, 400)).astype(int))   # a subset of a long axis
-    C = A[rows] @ A[rows].T
-    assert np.abs(C - np.exp(-((np.subtract.outer(rows, rows) / ratio) ** 2))).max() < 1e-14
-    np.testing.assert_allclose(np.diag(C), 1.0, rtol=0, atol=1e-15)
-    assert r <= 45
+    d = np.subtract.outer(rows, rows)
+    if periodic:
+        images = range(-int(7 * ratio / n) - 2, int(7 * ratio / n) + 3)
+        ref = sum(np.exp(-(((d + k * n) / ratio) ** 2)) for k in images)
+        ref = ref / ref[0, 0]
+    else:
+        ref = np.exp(-((d / ratio) ** 2))
+    assert np.abs(A[rows] @ A[rows].T - ref).max() < 1e-14
+
+
+def test_method_choice_by_operation_count():
+    """Few harmonics on a short axis: the factor; a long axis whose factor would be large: the FFT."""
+    from ensemble_da.sampling import _axis_plan
+    assert _axis_plan(1024, 1.0, 2000.0, False)[1] is not None
+    assert _axis_plan(100_000, 1.0, 50.0, False)[1] is None              # n r = 7.5e8 >> P log2 P
+    assert _axis_plan(1024, 1.0, 1.0, False)[1] is None                  # broad spectrum
 
 
 def test_embedding_size_is_checked_before_allocation():
     with pytest.raises(ValueError, match='max_points'):                # ~8.1e7 noise points, nothing allocated
         GaussianSampler.from_grid((9000, 9000), std=1.0, spacing=1.0, correlation_length=1.0)
     with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=1000)
+        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=500)
 
 
 def test_long_correlation_on_a_multi_axis_grid():
     """128 x 128 and 1025 x 1025 with L = 1000-2000 steps: embeddings would need ~1e8 points per member; the
-    analytic factors need a few columns per axis, with no threshold on the axis length."""
+    leading-harmonics factors need a few columns per axis, with no threshold on the axis length."""
     for shape, L in (((128, 128), 1000.0), ((1025, 1025), 2000.0)):
         s = GaussianSampler.from_grid(shape, std=1.0, spacing=1.0, correlation_length=L)
-        assert s._noise_size < 200 and s.sample(2, rng=1).shape == (shape[0] * shape[1], 2)
+        assert s._noise_size < 1000 and s.sample(2, rng=1).shape == (shape[0] * shape[1], 2)
     small = GaussianSampler.from_grid((7, 6), std=1.0, spacing=1.0, correlation_length=(1000.0, 2.0))
     assert _rel(operator_covariance(small), kernel(grid_points((7, 6), 1.0), 1.0, (1000.0, 2.0))) < 1e-12
 
@@ -353,16 +370,16 @@ def test_infinite_spatial_parameters_are_rejected():
 
 
 def test_automatic_choice_is_exact_on_both_sides_of_the_switch():
-    """The FFT / analytic choice changes only accuracy at rounding level and cost, not the covariance."""
+    """FFT or leading-harmonics evaluation of the same spectrum: only cost differs, not the covariance."""
     from ensemble_da.sampling import _axis_plan
     n, ratios = 40, np.logspace(0, 2, 200)
-    k = [_axis_plan(n, 1.0, r, False)[1] is not None for r in ratios].index(True)    # first analytic ratio
+    k = [_axis_plan(n, 1.0, r, False)[1] is not None for r in ratios].index(True)    # first factor ratio
     for ratio in ratios[k - 1:k + 1]:
         s = GaussianSampler.from_grid(n, std=1.0, spacing=1.0, correlation_length=ratio)
         assert _rel(operator_covariance(s), kernel(np.arange(n, dtype=float), 1.0, ratio)) < 1e-13
 
 
-def test_mixed_analytic_and_fft_axes_and_declared_variance():
+def test_mixed_factor_and_fft_axes_and_declared_variance():
     from ensemble_da.sampling import _axis_plan
     shape, length = (30, 24), (1.0, 300.0)
     assert _axis_plan(30, 1.0, 1.0, False)[1] is None and _axis_plan(24, 1.0, 300.0, False)[1] is not None

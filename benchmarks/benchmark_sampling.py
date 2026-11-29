@@ -1,8 +1,9 @@
 """Timing, memory and accuracy of ensemble generation (GaussianSampler, generate_trajectory).
 
 Configurations: dense covariance factors (eigendecomposition), a low-rank factor, independent errors,
-grids whose axes use the FFT square root of the periodized kernel or, for long correlations, the
-analytic low-rank factor - 1-D, 2-D, 3-D and long-correlation grids - and AR(1) trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
+grids whose axes apply the square root of the periodized kernel's spectrum by FFT or, for long
+correlations, as the factor of its leading harmonics - 1-D, 2-D, 3-D and long-correlation grids - and
+AR(1) trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
 peak traced memory of each, and accuracy - the relative error of the factor's covariance for dense
 models, the sample variance against the target for all.
 
@@ -56,8 +57,8 @@ def configs(quick):
         ('grid 2-D periodic (fft)', 256 * 256, 50, _grid((256, 256), 10.0, periodic=True), None),
         ('grid 2-D 2048x256 (fft)', 2048 * 256, 20, _grid((2048, 256), 10.0), None),
         ('grid 3-D L=4 (fft)', 64 * 64 * 32, 20, _grid((64, 64, 32), 4.0), None),
-        ('grid 2-D L=500 (analytic)', 128 * 128, 20, _grid((128, 128), 500.0), None),
-        ('grid 2-D L=1000 (analytic)', 128 * 128, 20, _grid((128, 128), 1000.0), None),
+        ('grid 2-D L=500 (harmonics)', 128 * 128, 20, _grid((128, 128), 500.0), None),
+        ('grid 2-D L=1000 (harmonics)', 128 * 128, 20, _grid((128, 128), 1000.0), None),
         *[('trajectory', 4096, 50, _grid(4096, 20.0), T) for T in (8, 32, 100)],
     ]
 

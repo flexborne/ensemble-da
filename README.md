@@ -137,11 +137,11 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
   (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
   (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
   $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$), each axis
-  within machine epsilon per element of its correlation (plus rounding), by one of two methods that are
-  positive semi-definite by construction: the FFT square root of the periodized kernel (periodic axes on
-  the circle itself, open axes on an embedding of n − 1 + 6.06 L/h points) or, for open axes with long
-  correlations, an analytic low-rank factor (the Taylor series of the kernel) — whichever needs less
-  white noise. Nothing is fitted to the sample.
+  within machine epsilon per element of its correlation (plus rounding), by one spectral representation,
+  positive semi-definite by construction: the square root of the periodized kernel's spectrum (periodic axes on
+  the circle itself, open axes on an embedding of n − 1 + 6.06 L/h points), applied by FFT or — when
+  long correlations concentrate the spectrum in a few harmonics — as the equivalent factor of those
+  harmonics, whichever needs less white noise. Nothing is fitted to the sample.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,
@@ -214,7 +214,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
   the exact expectations E‖x̄ − μ‖² = tr B / M and E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) for grid,
   coordinate and AR(1) trajectory samplers (ratio ≈ 1 within its 95% interval), and the filter and
   smoother on a linear Gaussian model against the exact posteriors (errors fall like 1/M; fitted
-  log-log slopes −1.01 … −1.04). The conditional analysis covariance for a fixed forecast,
+  log-log slopes about −1). The conditional analysis covariance for a fixed forecast,
   E[cov X^a | X^f] = (I − KH) B (I − KH)ᵀ + K R Kᵀ, is a test (`tests/test_assimilate.py`).
 - **Scenarios** ([benchmarks/scenarios.py](benchmarks/scenarios.py)): paired comparisons over 40 seeds
   on the twin experiment, with 95% intervals of the geometric-mean ratios and spread / RMSE: the
