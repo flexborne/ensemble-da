@@ -12,6 +12,7 @@ from operator import index
 
 import numpy as np
 from scipy import fft
+from scipy.linalg import toeplitz
 from scipy.spatial.distance import cdist
 
 from .covariance import check_symmetric
@@ -21,7 +22,8 @@ LOG_CENTERS = ('median', 'mean')
 EPS = np.finfo(float).eps
 DECAY = sqrt(-log(EPS))     # exp(-(d/L)^2) < machine epsilon beyond DECAY correlation lengths (about 6.0)
 MAX_WORK_VALUES = 2 ** 26   # resource limit: white-noise values per block of members, and the default
-                            # largest grid embedding per member (512 MiB of float64; FFT peaks ~3x that)
+                            # largest grid noise per member (512 MiB of float64; FFT peaks ~3x that)
+DENSE_AXIS_POINTS = 1024    # open grid axes up to this length get a dense factor (its eigh takes < 1 s)
 
 
 def _std(std, size=None) -> np.ndarray:
@@ -45,6 +47,8 @@ def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
     x, length = (x[:, None] if x.ndim == 1 else x), np.asarray(correlation_length, dtype=float)
     if length.size not in (1, x.shape[1]):          # would broadcast the coordinates silently
         raise ValueError(f'{length.size} correlation lengths for {x.shape[1]}-D coordinates')
+    if not np.all(length > 0):                      # a negative length would pass silently through the square
+        raise ValueError('correlation_length must be positive')
     s = _std(std, x.shape[0])
     return s[:, None] * np.exp(-cdist(x / length, x / length, 'sqeuclidean')) * s[None, :]
 
@@ -67,16 +71,34 @@ def _covariance_factor(covariance) -> np.ndarray:
     return V * np.sqrt(_nonnegative(w, B.shape[0], 'covariance'))
 
 
+def _dense_axis(n, periodic) -> bool:
+    return not periodic and n <= DENSE_AXIS_POINTS
+
+
 def _embedding_size(n, spacing, length, periodic) -> int:
-    """Points of the circulant embedding of one axis: the circle itself for a periodic axis, otherwise
-    P >= 2(n - 1), and far enough (DECAY lengths) that the kernel has vanished at the wrap."""
-    if n == 1 or periodic:
+    """White-noise points of one axis: n for a dense factor or a periodic axis (the circle itself), else the
+    circulant embedding, P >= 2(n - 1) and far enough (DECAY lengths) that the kernel has vanished at the wrap."""
+    if _dense_axis(n, periodic) or periodic:
         return n
     return fft.next_fast_len(2 * max(n - 1, ceil(DECAY * length / spacing)), real=True)
 
 
+def _axis_operator(a, d, n, spacing, length, periodic, P):
+    """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): a dense factor of the
+    axis correlation (exact, any correlation length), or a circulant square root by FFT (long or periodic
+    axes; the embedding is cropped back to n points)."""
+    if _dense_axis(n, periodic):
+        w, V = np.linalg.eigh(toeplitz(np.exp(-((np.arange(n) * spacing / length) ** 2))))
+        A = V * np.sqrt(_nonnegative(w, n, 'axis correlation'))
+        return lambda F: np.moveaxis(np.tensordot(A, F, axes=([1], [a])), 0, a)
+    half = np.sqrt(_axis_spectrum(n, spacing, length, periodic, P)).reshape((-1,) + (1,) * (d - a))
+    crop = (slice(None),) * a + (slice(0, n),)
+    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
+
+
 def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
-    """Eigenvalues (P,) of the symmetric circulant matrix whose leading n x n block is the unit-variance
+    """Eigenvalues 0..P//2 (the rest mirror them) of the symmetric circulant matrix whose leading n x n block
+    is the unit-variance
     Gaussian correlation exp(-(d/L)^2) on n points of the axis (Dietrich & Newsam 1997); periodic axes
     use the periodized Gaussian of period n * spacing."""
     if n == 1:
@@ -85,23 +107,24 @@ def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
         j = np.arange(n)
         images = ceil(DECAY * length / (n * spacing)) + 1
         row = sum(np.exp(-(((j + k * n) * spacing / length) ** 2)) for k in range(-images, images + 1))
-        lam = fft.fft(row / row[0]).real
+        lam = fft.rfft(row / row[0]).real
     elif periodic:                                  # Poisson sum over a few frequencies k = q (mod n)
         m = 1 + ceil(DECAY * n * spacing / (np.pi * length))
         k = np.arange(-m, m + 1)
         lam = np.bincount(k % n, weights=np.exp(-((np.pi * length * k / (n * spacing)) ** 2)), minlength=n)
-        lam *= n / lam.sum()
+        lam = (lam * (n / lam.sum()))[:n // 2 + 1]
     else:
         j = np.arange(P)
-        lam = fft.fft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
-    return _nonnegative(lam, lam.size, 'circulant embedding')
+        lam = fft.rfft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
+    return _nonnegative(lam, P, 'circulant embedding')
 
 
 class GaussianSampler:
     """Zero-mean Gaussian perturbations E = A Xi, Xi ~ N(0, I), with covariance A A^T.
 
-    Built once from the error model (the factor or the grid spectra are prepared here) and reused
-    for every call of `sample`.
+    Built once from the error model by one of the from_* constructors (the factor or the grid spectra
+    are prepared there) and reused for every call of `sample`. __init__ is internal: it trusts that
+    `variance` is the diagonal of what `apply` produces.
     """
 
     def __init__(self, apply, noise_size, variance):
@@ -156,13 +179,14 @@ class GaussianSampler:
     @classmethod
     def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False,
                   max_points=MAX_WORK_VALUES) -> GaussianSampler:
-        """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of 1-3 axes, sampled exactly by
-        circulant embedding with FFTs, one axis after another; the grid covariance is never formed.
+        """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of any number of axes, sampled exactly
+        axis by axis (C = C_1 x ... x C_d); the grid covariance is never formed. Open axes up to
+        DENSE_AXIS_POINTS use a dense factor of the axis correlation, longer open axes a circulant embedding
+        with FFTs, periodic axes (the periodized Gaussian) a circulant square root on the circle itself.
 
-        spacing, correlation_length, periodic: scalars or one value per axis (periodic axes use the
-        periodized Gaussian). std: a scalar, an array of the grid shape, or (n,) in C order. Samples are
-        (n, M), n = prod(shape), in C order. The embedding is sized before any allocation and must not
-        exceed max_points per member (correlation lengths far beyond the grid need from_covariance).
+        spacing, correlation_length, periodic: scalars or one value per axis. std: a scalar, an array of the
+        grid shape, or (n,) in C order. Samples are (n, M), n = prod(shape), in C order. The white noise per
+        member (embeddings included) is sized before any allocation and must not exceed max_points.
         """
         shape = tuple(map(index, np.atleast_1d(shape)))
         d, n = len(shape), prod(shape)
@@ -172,16 +196,15 @@ class GaussianSampler:
         sizes = [_embedding_size(*axis) for axis in axes]
         points = prod(sizes)
         if points > max_points:
-            raise ValueError(f'the circulant embedding needs {points} points per member (max_points = '
-                             f'{max_points}); use from_covariance for correlation lengths far beyond the grid')
-        halves = [np.sqrt(_axis_spectrum(*axis, P))[:P // 2 + 1].reshape((-1,) + (1,) * (d - a))
-                  for a, (axis, P) in enumerate(zip(axes, sizes), start=1)]
+            raise ValueError(f'the grid needs {points} white-noise points per member (max_points = {max_points}); '
+                             'long axes with correlation lengths far beyond them inflate the circulant embedding')
+        operators = [_axis_operator(a, d, *axis, P) for a, (axis, P) in enumerate(zip(axes, sizes), start=1)]
         s = _std(std, n)
 
         def apply(Z):
             F = Z.reshape((Z.shape[0], *sizes))
-            for a, (k, P, half) in enumerate(zip(shape, sizes, halves), start=1):   # C_a^(1/2) along axis a
-                F = fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[(slice(None),) * a + (slice(0, k),)]
+            for operator in operators:
+                F = operator(F)
             return F.reshape(Z.shape[0], n).T * s[:, None]
 
         return cls(apply, points, s ** 2)
@@ -200,7 +223,9 @@ def _perturb(state, E, variance, transform, log_center) -> np.ndarray:
     if not np.all(state > 0):
         raise ValueError("transform='log' needs a positive state")
     shift = variance[:, None] / 2 if log_center == 'mean' else 0.0
-    return state[:, None] * np.exp(E - shift)       # exact for zero variance
+    X = np.exp(np.log(state)[:, None] + E - shift)  # in log space: no overflow or underflow of exp(E - shift)
+    np.copyto(X, state[:, None], where=(variance == 0)[:, None])    # unperturbed components keep their value
+    return X
 
 
 def generate_ensemble(state, n_members, *, sampler, transform='none', log_center='median', rng=None) -> np.ndarray:
@@ -219,7 +244,7 @@ def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
     """Exact step of a stationary AR(1) (Ornstein-Uhlenbeck) process over dt >= 0:
     a * previous + sqrt(1 - a^2) * innovation, a = exp(-dt / tau); the innovation has the stationary
     covariance. dt = 0 or tau = inf keeps the previous value, tau = 0 (dt > 0) gives the innovation."""
-    if dt < 0 or tau < 0:
+    if not (dt >= 0 and tau >= 0):                  # also rejects NaN
         raise ValueError(f'dt and tau must be non-negative (got dt={dt}, tau={tau})')
     x = 0.0 if dt == 0 else (np.inf if tau == 0 else dt / tau)
     return np.exp(-x) * np.asarray(previous) + np.sqrt(-np.expm1(-2.0 * x)) * np.asarray(innovation)
@@ -237,6 +262,8 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     states, times = np.asarray(states, dtype=float), np.asarray(times, dtype=float)
     if states.shape[0] != times.size:               # extra states would be ignored silently
         raise ValueError(f'{states.shape[0]} states for {times.size} times')
+    if not (tau >= 0 and np.all(np.diff(times) > 0)):
+        raise ValueError('tau must be non-negative and the times strictly increasing')
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))
     E = sampler.sample(n_members, rng=rng)

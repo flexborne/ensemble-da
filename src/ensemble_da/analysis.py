@@ -52,3 +52,21 @@ def solve_innovation(S, V) -> np.ndarray:
     """S^-1 V for the (p, p) innovation covariance S = H B H^T + R: one Cholesky factorization
     shared by every member (the columns of V)."""
     return cho_solve(cho_factor(S, lower=True), V)
+
+
+def _rms(v) -> float:
+    return float(np.sqrt(np.mean(v ** 2))) if v.size else float('nan')
+
+
+def spread(Z) -> float:
+    return float(np.sqrt(np.mean(Z.var(axis=1, ddof=1))))
+
+
+def diagnostics(Zf, Za, z, H) -> dict:
+    """Innovation and residual RMS of the ensemble mean, forecast and analysis spread, sizes."""
+    return {
+        'n_state': int(Zf.shape[0]), 'n_obs': int(z.size), 'n_members': int(Zf.shape[1]),
+        'innovation_rms': _rms(z - apply_operator(H, Zf.mean(axis=1))),
+        'residual_rms': _rms(z - apply_operator(H, Za.mean(axis=1))),
+        'spread_forecast': spread(Zf), 'spread_analysis': spread(Za),
+    }

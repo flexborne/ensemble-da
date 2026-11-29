@@ -44,7 +44,7 @@ def joint_reference(lag, localization, seed):
     for k, t in enumerate(TIMES):
         if k:
             X = forecast(filtered[TIMES[k - 1]], TIMES[k - 1], t)
-        for s in [s for s in buffer if t - s > lag + 1e-9]:
+        for s in [s for s in buffer if t - s > lag]:
             smoothed[s] = buffer.pop(s)
         buffer[t] = X
         o = obs.get(t)
@@ -122,7 +122,7 @@ def exact_posteriors(transitions, noises, m0, P0, times, obs, lag):
         cov[b, b] = A @ cov[p, p] @ A.T + noises[k - 1]
     out = {}
     for j, t in enumerate(times):
-        used = [k for k, s in enumerate(times) if s in obs and s <= t + lag + 1e-9]
+        used = [k for k, s in enumerate(times) if s in obs and s - t <= lag]
         rows = [k * n + i for k in used for i in obs[times[k]].indices]
         mu, P = mean, cov
         if rows:

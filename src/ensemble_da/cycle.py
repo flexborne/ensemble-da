@@ -3,8 +3,8 @@
 The forecast model stays outside the package; a cycle receives a callable
     forecast(ensemble, t_from, t_to) -> ensemble.
 run_sequential: the sequential filter and fixed-lag smoother, every observation group used once.
-run_cycle: symmetric +/- window analyses (noda, filter, smoother); overlapping windows reuse
-observations and the next forecast starts from the windowed analysis.
+run_cycle (legacy, kept to reproduce earlier results): symmetric +/- window analyses; overlapping
+windows reuse observations and the next forecast starts from the windowed analysis.
 """
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ from itertools import pairwise
 
 import numpy as np
 
-from .analysis import solve_innovation
-from .assimilate import _diagnostics, assimilate_window
+from .analysis import diagnostics, solve_innovation
+from .assimilate import assimilate_window
 from .covariance import anomalies
 from .observations import Observations, check_indices, perturbed_observations
 from .transform import check_transform, to_log
@@ -86,7 +86,10 @@ def plan_cycle(mode, times, window=0.0) -> list:
 
 def run_cycle(forecast, initial_ensemble, times, observations, *, mode='filter', window=0.0,
               localization=None, transform='none', perturb=True, rng=None) -> CycleResult:
-    """Run a sequential cycle with an external forecast model.
+    """Legacy symmetric-window cycle, kept to reproduce earlier results; use run_sequential instead.
+
+    Overlapping windows reuse each observation in several analyses, and a forecast after a window
+    analysis has already seen the observations of the time it reaches.
 
     forecast         : callable(ensemble (n, M), t_from, t_to) -> ensemble (n, M).
     initial_ensemble : (n, M) ensemble at times[0].
@@ -139,7 +142,8 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     C being ensemble covariances and rho the localization at the states' times. Each forecast starts
     from the filtered state; smoothed states are retrospective estimates and never seed a forecast.
     Every time is analysed, the first and the last included; one forecast per interval. A state at s is
-    updated by the observations at t when t - s <= lag (up to rounding of the times for lag > 0).
+    updated by the observations at t when t - s <= lag, compared as given in floating point (lag = 0 is
+    the filter for any times; for decimal times give lag a margin, e.g. 0.3 + 1e-9).
 
     forecast     : callable(ensemble (n, M), t_from, t_to) -> ensemble (n, M).
     observations : {time: Observations}; a time without an entry has no observations. Errors at
@@ -153,9 +157,6 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
         raise ValueError(f'lag must be >= 0 (got {lag})')
     times = _check_times(times, observations, minimum=1)
     to_space, from_space = (to_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
-    # t, s and lag carry half a unit in the last place each and t - s one more: allow 4 units of the largest
-    # time for lag > 0 (decimal times); lag = 0 is exactly the filter, whatever the spacing of the times
-    reach = lag + 4 * np.spacing(np.abs(np.asarray(times)).max()) if lag > 0 else 0.0
     rng = np.random.default_rng(rng)
     result = SequentialResult()
     buffer = {}                                       # time -> analysis-space state still within lag
@@ -166,7 +167,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
             if X.shape != result.forecasts[times[0]].shape:
                 raise ValueError(f'forecast returned shape {X.shape}, expected {result.forecasts[times[0]].shape}')
         result.forecasts[t] = X
-        while buffer and t - next(iter(buffer)) > reach:      # insertion order is time order
+        while buffer and t - next(iter(buffer)) > lag:        # insertion order is time order
             oldest = next(iter(buffer))
             result.smoothed[oldest] = from_space(buffer.pop(oldest))
         buffer[t] = Zf = to_space(X)
@@ -180,7 +181,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
             U = solve_innovation(C_now[idx] + R, perturbed_observations(z, R, Zf.shape[1], rng) - Zf[idx])
             buffer = {s: Z + (C_now if s == t else _cross_covariance(anomalies(Z), s, D, idx, t, localization)) @ U
                       for s, Z in buffer.items()}
-            result.diagnostics[t] = _diagnostics(Zf, buffer[t], z, idx)
+            result.diagnostics[t] = diagnostics(Zf, buffer[t], z, idx)
         result.filtered[t] = from_space(buffer[t])
     result.smoothed.update({s: from_space(Z) for s, Z in buffer.items()})
     return result

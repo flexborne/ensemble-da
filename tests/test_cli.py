@@ -61,6 +61,13 @@ def test_version_from_an_unrelated_directory(tmp_path):
     assert out.returncode == 0 and 'ensemble-da' in out.stdout
 
 
+def _window_case():
+    """Two times, one observation each: the inputs of assimilate-window without target_index and offsets."""
+    X = np.ones((2, 4, 3)) + np.random.default_rng(0).standard_normal((2, 4, 3))
+    return {'forecasts': X, 'times': [0.0, 1.0], 'observations': [1.0, 1.2], 'observation_indices': [0, 1],
+            'covariance_blocks': [0.1, 0.1]}
+
+
 def _run(*args):
     return cli.main([str(a) for a in args])
 
@@ -135,9 +142,7 @@ def test_inconsistent_inputs_are_rejected(tmp_path, capsys):
              correlation_length=2.0)
     assert _run('sample', tmp_path / 'stray.npz', '-o', tmp_path / 'x', '--members', 2) == 1
     assert "do not belong to the 'std' error model" in capsys.readouterr().err
-    X = np.ones((2, 4, 3)) + np.random.default_rng(0).standard_normal((2, 4, 3))
-    case = dict(forecasts=X, times=[0.0, 1.0], observations=[1.0, 1.2], observation_indices=[0, 1],
-                covariance_blocks=[0.1, 0.1])
+    case = _window_case()
     np.savez(tmp_path / 'off.npz', target_index=1, offsets=[1, 1, 2], **case)          # offsets must start at 0
     assert _run('assimilate-window', tmp_path / 'off.npz', '-o', tmp_path / 'y') == 1
     for index in (1, -1):                                                             # -1 is the last time
@@ -148,12 +153,20 @@ def test_inconsistent_inputs_are_rejected(tmp_path, capsys):
 
 
 def test_target_out_of_range_and_standard_json(tmp_path):
-    X = np.ones((2, 4, 3)) + np.random.default_rng(0).standard_normal((2, 4, 3))
-    case = dict(forecasts=X, times=[0.0, 1.0], observations=[1.0, 1.2], observation_indices=[0, 1],
-                covariance_blocks=[0.1, 0.1], offsets=[0, 1, 2])
+    case = {**_window_case(), 'offsets': [0, 1, 2]}
     np.savez(tmp_path / 'far.npz', target_index=2, **case)
     assert _run('assimilate-window', tmp_path / 'far.npz', '-o', tmp_path / 'f') == 1
     np.savez(tmp_path / 'traj.npz', states=np.zeros((2, 3)), times=[0.0, 1.0], std=0.1)
     assert _run('sample-trajectory', tmp_path / 'traj.npz', '-o', tmp_path / 't', '--members', 2, '--tau', 'inf') == 0
     text = (tmp_path / 't.json').read_text()
     assert json.loads(text)['tau'] == 'inf' and 'Infinity' not in text
+
+
+
+def test_fractional_target_and_bad_offsets_are_rejected(tmp_path):
+    case = _window_case()
+    for name, extra in (('frac', {'target_index': 1.9, 'offsets': [0, 1, 2]}),
+                        ('float_offsets', {'target_index': 1, 'offsets': [0.0, 1.0, 2.0]}),
+                        ('decreasing', {'target_index': 1, 'offsets': [0, 3, 2]})):
+        np.savez(tmp_path / f'{name}.npz', **case, **extra)
+        assert _run('assimilate-window', tmp_path / f'{name}.npz', '-o', tmp_path / f'out_{name}') == 1

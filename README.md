@@ -110,8 +110,11 @@ the whole past). Each observation group is assimilated once, at its time: it upd
 state and every earlier state within `lag`, with one set of perturbed observations and one
 Cholesky factorization. Forecasts always start from the filtered state, so `forecasts` are true
 forecasts; `smoothed` states are retrospective estimates. No observations (`{}`) gives a free run.
+A state at s is updated by the observations at t when t − s ≤ `lag`, compared as given in floating
+point (`lag=0` is the filter for any times; give decimal lags a margin, e.g. `0.3 + 1e-9`).
 
-`run_cycle` keeps the symmetric-window scheme: modes `noda`, `filter` and `smoother` (each time
+`run_cycle` is the legacy symmetric-window scheme, kept to reproduce earlier results; use
+`run_sequential` for new work. Modes `noda`, `filter` and `smoother` (each time
 analysed with the observations within ± `window`, the next forecast seeded from that analysis).
 Overlapping windows reuse observations, and a forecast after a window analysis has already seen
 the observations of the time it reaches; every time but the last is analysed. `plan_cycle` returns
@@ -133,8 +136,9 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 - **Samplers** draw $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance $A A^\top$: `from_std`
   (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
   (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
-  $\exp(-\sum_a (d_a/L_a)^2)$; on a regular grid sampled exactly by circulant embedding, periodic
-  axes allowed). Nothing is fitted to the sample afterwards.
+  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled exactly axis by axis ($C = C_1 \otimes \dots \otimes C_d$):
+  open axes up to 1024 points with a dense factor (any correlation length), longer open axes by
+  circulant embedding with FFTs, periodic axes on the circle itself. Nothing is fitted to the sample.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,

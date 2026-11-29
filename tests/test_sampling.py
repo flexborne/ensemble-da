@@ -97,7 +97,10 @@ def test_gaussian_covariance_and_coordinate_sampler(points, std, length):
     ((7,), 1.0, 2.0), ((8,), 1.0, 2.0), ((9,), 1.0, 50.0), ((8,), 1.0, 0.2),    # odd/even, long and short L
     ((6, 5), (1.0, 0.5), (1.5, 3.0)), ((1, 6), 1.0, (3.0, 1.2)), ((4, 3, 5), (1, 2, 1), (0.7, 5.0, 2.0)),
 ])
-def test_grid_sampler_is_the_exact_grid_kernel(shape, spacing, length):
+@pytest.mark.parametrize('method', ['dense axes', 'fft axes'])
+def test_grid_sampler_is_the_exact_grid_kernel(shape, spacing, length, method, monkeypatch):
+    if method == 'fft axes':
+        monkeypatch.setattr('ensemble_da.sampling.DENSE_AXIS_POINTS', 0)
     std = np.linspace(0.5, 2.0, int(np.prod(shape)))
     s = GaussianSampler.from_grid(shape, std=std.reshape(shape), spacing=spacing, correlation_length=length)
     ref = kernel(grid_points(shape, spacing), std, length)
@@ -194,7 +197,10 @@ def test_trajectory_limits_and_log_mode():
 
 
 @pytest.mark.parametrize('ratio', [1e-3, 0.3, 1.0, 30.0, 1000.0])
-def test_open_axis_at_extreme_correlation_lengths(ratio):
+@pytest.mark.parametrize('method', ['dense axes', 'fft axes'])
+def test_open_axis_at_extreme_correlation_lengths(ratio, method, monkeypatch):
+    if method == 'fft axes':
+        monkeypatch.setattr('ensemble_da.sampling.DENSE_AXIS_POINTS', 0)
     s = GaussianSampler.from_grid(9, std=1.0, spacing=1.0, correlation_length=ratio)
     assert _rel(operator_covariance(s), kernel(np.arange(9.0), 1.0, ratio)) < 1e-12
 
@@ -214,10 +220,19 @@ def test_too_small_embedding_is_detected():
 
 
 def test_embedding_size_is_checked_before_allocation():
+    with pytest.raises(ValueError, match='max_points'):                # a long axis, kernel far beyond it
+        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=1e9)
     with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid((50, 50), std=1.0, spacing=1.0, correlation_length=1e9)
-    with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid(100, std=1.0, spacing=1.0, correlation_length=10.0, max_points=150)
+        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=3000)
+
+
+def test_long_correlation_on_a_multi_axis_grid():
+    """128 x 128 with L = 1000 steps: the circulant embedding would need ~1.5e8 points per member; dense
+    axis factors sample it exactly."""
+    s = GaussianSampler.from_grid((128, 128), std=1.0, spacing=1.0, correlation_length=1000.0)
+    assert s._noise_size == 128 * 128 and s.sample(3, rng=1).shape == (128 * 128, 3)
+    small = GaussianSampler.from_grid((7, 6), std=1.0, spacing=1.0, correlation_length=(1000.0, 2.0))
+    assert _rel(operator_covariance(small), kernel(grid_points((7, 6), 1.0), 1.0, (1000.0, 2.0))) < 1e-12
 
 
 def test_blocks_of_members_do_not_change_the_sample(monkeypatch):
@@ -257,3 +272,31 @@ def test_ar1_and_trajectory_domains():
         ar1_step(prev, new, dt=-0.1, tau=1.0)
     with pytest.raises(ValueError, match='states for'):
         generate_trajectory(np.zeros((3, 2)), [0.0, 1.0], 4, sampler=GaussianSampler.from_std([1.0, 1.0]), tau=1.0)
+
+
+
+def test_log_normal_in_log_space_and_exact_unperturbed_components():
+    """sigma = 40 with the mean contract shifts by -800: state * exp(e - 800) underflows, the log-space
+    form does not; a zero-variance component keeps its exact value."""
+    s = GaussianSampler.from_std([40.0, 0.0])
+    X = generate_ensemble([1e300, 0.1 + 0.2], 3, sampler=s, transform='log', log_center='mean', rng=4)
+    E = s.sample(3, rng=4)
+    np.testing.assert_allclose(np.log(X[0]), np.log(1e300) + E[0] - 800.0, rtol=1e-12)
+    assert np.all(X[0] > 0) and np.array_equal(X[1], np.full(3, 0.1 + 0.2))
+
+
+def test_negative_variance_is_not_rounding():
+    with pytest.raises(ValueError, match='positive semi-definite'):
+        GaussianSampler.from_covariance(np.diag([1.0, -5e-11]))
+
+
+def test_parameter_domains():
+    with pytest.raises(ValueError, match='non-negative'):
+        ar1_step(np.zeros(2), np.ones(2), dt=float('nan'), tau=1.0)
+    s = GaussianSampler.from_std([1.0])
+    with pytest.raises(ValueError, match='strictly increasing'):
+        generate_trajectory(np.zeros((2, 1)), [0.0, 0.0], 3, sampler=s, tau=1.0)
+    with pytest.raises(ValueError, match='non-negative'):
+        generate_trajectory(np.zeros((1, 1)), [0.0], 3, sampler=s, tau=-1.0)
+    with pytest.raises(ValueError, match='positive'):
+        gaussian_covariance(np.arange(3.0), std=1.0, correlation_length=-1.0)

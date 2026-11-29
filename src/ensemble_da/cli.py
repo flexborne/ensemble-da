@@ -19,6 +19,7 @@ import argparse
 import json
 import math
 import sys
+from operator import index
 from pathlib import Path
 
 import numpy as np
@@ -118,13 +119,14 @@ def _cmd_assimilate(args) -> int:
 def _cmd_assimilate_window(args) -> int:
     with np.load(args.input) as data:
         forecasts, times = data['forecasts'], data['times']
-        target = range(len(times))[int(data['target_index'])]       # Python indexing: -1 is the last time
+        target = range(len(times))[index(data['target_index'])]     # Python indexing: -1 is the last time
         values, indices, offsets = data['observations'], data['observation_indices'], data['offsets']
         blocks = data['covariance_blocks']
         sizes = np.diff(offsets)
-        if (offsets.size != len(times) + 1 or offsets[0] != 0 or offsets[-1] != values.size
-                or blocks.size != np.sum(sizes ** 2)):
-            raise ValueError('offsets must be T + 1 entries from 0 to p_total, covariance_blocks sum(p_k^2) values')
+        if (not np.issubdtype(offsets.dtype, np.integer) or offsets.size != len(times) + 1 or offsets[0] != 0
+                or offsets[-1] != values.size or np.any(sizes < 0) or blocks.size != np.sum(sizes ** 2)):
+            raise ValueError('offsets must be T + 1 non-decreasing integers from 0 to p_total, '
+                             'covariance_blocks sum(p_k^2) values')
         cut = offsets[1:-1]
         obs = [Observations(y, i, R.reshape(p, p)) for y, i, R, p in
                zip(np.split(values, cut), np.split(indices, cut), np.split(blocks, np.cumsum(sizes ** 2)[:-1]), sizes,
@@ -170,6 +172,6 @@ def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (ValueError, KeyError, IndexError, OSError) as exc:          # LinAlgError is a ValueError
+    except (ValueError, KeyError, IndexError, TypeError, OSError) as exc:   # LinAlgError is a ValueError
         print(f'ERROR: {exc}', file=sys.stderr)
         return 1

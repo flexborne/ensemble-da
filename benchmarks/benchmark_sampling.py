@@ -1,8 +1,8 @@
 """Timing, memory and accuracy of ensemble generation (GaussianSampler, generate_trajectory).
 
 Configurations: dense covariance factors (eigendecomposition), a low-rank factor, independent errors,
-FFT circulant embedding on 1-D, 2-D (open and periodic), 3-D and long-correlation grids, and AR(1)
-trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
+grids whose axes use dense factors (open axes up to 1024 points) or FFT circulant square roots (longer
+or periodic axes) - 1-D, 2-D, mixed, 3-D and long-correlation grids - and AR(1) trajectories. Measured separately: preparation (factor or spectra), one `sample` call of M members,
 peak traced memory of each, and accuracy - the relative error of the factor's covariance for dense
 models, the sample variance against the target for all.
 
@@ -43,7 +43,7 @@ def configs(quick):
     rng = np.random.default_rng(1)
     low_rank = rng.standard_normal((1000, 50)) / np.sqrt(50)
     if quick:
-        return [('dense', 100, 20, _dense(100), None), ('fft 1-D', 4096, 20, _grid(4096, 20.0), None),
+        return [('dense', 100, 20, _dense(100), None), ('grid 1-D (fft)', 4096, 20, _grid(4096, 20.0), None),
                 ('trajectory', 1024, 20, _grid(1024, 10.0), 8)]
     return [
         ('dense', 100, 50, _dense(100), None),
@@ -51,11 +51,13 @@ def configs(quick):
         ('dense', 2000, 50, _dense(2000), None),
         ('low-rank factor r=50', 1000, 50, lambda: GaussianSampler.from_factor(low_rank), None),
         ('independent', 1000, 50, lambda: GaussianSampler.from_std(np.ones(1000)), None),
-        ('fft 1-D L=50', 100_000, 50, _grid(100_000, 50.0), None),
-        ('fft 2-D L=10', 256 * 256, 50, _grid((256, 256), 10.0), None),
-        ('fft 2-D periodic L=10', 256 * 256, 50, _grid((256, 256), 10.0, periodic=True), None),
-        ('fft 3-D L=4', 64 * 64 * 32, 20, _grid((64, 64, 32), 4.0), None),
-        ('fft 2-D long L=500', 128 * 128, 4, _grid((128, 128), 500.0), None),
+        ('grid 1-D L=50 (fft)', 100_000, 50, _grid(100_000, 50.0), None),
+        ('grid 2-D L=10 (dense)', 256 * 256, 50, _grid((256, 256), 10.0), None),
+        ('grid 2-D periodic (fft)', 256 * 256, 50, _grid((256, 256), 10.0, periodic=True), None),
+        ('grid 2-D 2048x256 (fft x dense)', 2048 * 256, 20, _grid((2048, 256), 10.0), None),
+        ('grid 3-D L=4 (dense)', 64 * 64 * 32, 20, _grid((64, 64, 32), 4.0), None),
+        ('grid 2-D L=500 (dense)', 128 * 128, 20, _grid((128, 128), 500.0), None),
+        ('grid 2-D L=1000 (dense)', 128 * 128, 20, _grid((128, 128), 1000.0), None),
         *[('trajectory', 4096, 50, _grid(4096, 20.0), T) for T in (8, 32, 100)],
     ]
 
@@ -99,7 +101,7 @@ def main():
         t = r['timings']
         extra = f"  factor err {r['factor_rel_error']:.1e}" if 'factor_rel_error' in r else ''
         dates = f" T={r['T']:3d}" if r['T'] else ''
-        print(f"{r['config']:<22} n={r['n']:7d} M={r['M']:3d}{dates}  "
+        print(f"{r['config']:<32} n={r['n']:7d} M={r['M']:3d}{dates}  "
               f"prepare {t['prepare']['median_s'] * 1e3:9.2f} ms  sample {t['sample']['median_s'] * 1e3:9.2f} ms  "
               f"peak {r['peak_bytes']['sample'] / 2 ** 20:7.1f} MiB  var ratio {r['variance_ratio']:.3f}{extra}")
     protocol = {'dense': 'Gaussian correlation, length 0.05 on n points of [0, 1], std 1 (from_coordinates)',

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.linalg import block_diag
 
-from .analysis import analysis_update, apply_operator
+from .analysis import analysis_update, diagnostics, spread
 from .covariance import Localization, estimate_covariance
 from .observations import perturbed_observations
 from .state import build_window_state
@@ -19,23 +19,6 @@ class AssimilationResult:
 
     analysis: np.ndarray
     diagnostics: dict
-
-
-def _rms(v) -> float:
-    return float(np.sqrt(np.mean(v ** 2))) if v.size else float('nan')
-
-
-def _spread(Z) -> float:
-    return float(np.sqrt(np.mean(Z.var(axis=1, ddof=1))))
-
-
-def _diagnostics(Zf, Za, z, H) -> dict:
-    return {
-        'n_state': int(Zf.shape[0]), 'n_obs': int(z.size), 'n_members': int(Zf.shape[1]),
-        'innovation_rms': _rms(z - apply_operator(H, Zf.mean(axis=1))),
-        'residual_rms': _rms(z - apply_operator(H, Za.mean(axis=1))),
-        'spread_forecast': _spread(Zf), 'spread_analysis': _spread(Za),
-    }
 
 
 def assimilate(forecast_ensemble, observations, observation_operator, observation_covariance, *,
@@ -59,7 +42,7 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
     H = np.asarray(observation_operator)
     Zf = to_log(Xf) if transform == 'log' else Xf
     if y.size == 0:                                   # nothing to assimilate
-        return AssimilationResult(analysis=Xf.copy(), diagnostics=_diagnostics(Zf, Zf, y, H))
+        return AssimilationResult(analysis=Xf.copy(), diagnostics=diagnostics(Zf, Zf, y, H))
 
     z = to_log(y) if transform == 'log' else y
     B = estimate_covariance(Zf)
@@ -70,7 +53,7 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
     Y = perturbed_observations(z, R, M, np.random.default_rng(rng)) if perturb else np.repeat(z[:, None], M, axis=1)
     Za = analysis_update(B, H, Y, R, Zf)
     Xa = np.exp(Za) if transform == 'log' else Za
-    return AssimilationResult(analysis=Xa, diagnostics=_diagnostics(Zf, Za, z, H))
+    return AssimilationResult(analysis=Xa, diagnostics=diagnostics(Zf, Za, z, H))
 
 
 def assimilate_window(ensembles, observations, times=None, *, localization=None,
@@ -99,6 +82,6 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
     Zf, Za = ws.forecast[ws.target], analysis
     if transform == 'log':
         Zf, Za = np.log(Zf), np.log(Za)
-    diagnostics = {**res.diagnostics, 'n_state': int(Zf.shape[0]), 'spread_forecast': _spread(Zf),
-                   'spread_analysis': _spread(Za), 'window_times': len(observations)}
-    return AssimilationResult(analysis=analysis, diagnostics=diagnostics)
+    diag = {**res.diagnostics, 'n_state': int(Zf.shape[0]), 'spread_forecast': spread(Zf),
+                   'spread_analysis': spread(Za), 'window_times': len(observations)}
+    return AssimilationResult(analysis=analysis, diagnostics=diag)
