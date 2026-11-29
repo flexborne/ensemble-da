@@ -1,4 +1,4 @@
-"""The model-independent twin experiment reproduces its documented behaviour, over several seeds."""
+"""The canonical twin experiment reproduces its documented behaviour, over several seeds."""
 from __future__ import annotations
 
 import pytest
@@ -11,22 +11,22 @@ def summary():
     return demo.summarize(range(1, 11))
 
 
-def test_one_analysis_cuts_the_forecast_error(summary):
-    assert summary['analysis / forecast (one analysis)']['max'] < 0.5
+def _all_below(s, median):
+    return s['below_1'] == s['seeds'] and s['median'] < median
 
 
-def test_localization_beats_the_raw_ensemble_covariance(summary):
-    s = summary['localized / unlocalized analysis']
-    assert s['below_1'] == s['seeds'] and s['median'] < 0.7
+def test_filter_forecasts_beat_the_free_run(summary):
+    assert _all_below(summary['filter forecast / free run'], 0.4)
 
 
-@pytest.mark.parametrize('mode', ['filter', 'smoother'])
-def test_cycling_beats_the_free_run_and_analyses_beat_their_forecasts(summary, mode):
-    assert summary[f'{mode} / free-run forecast']['median'] < 0.3
-    assert summary[f'{mode} analysis / its forecast']['median'] < 0.9
+def test_analyses_beat_their_forecasts(summary):
+    assert _all_below(summary['filter analysis / filter forecast'], 0.8)
 
 
-@pytest.mark.parametrize('kind', ['forecast', 'analysis'])
-def test_smoother_beats_the_filter_on_average(summary, kind):
-    s = summary[f'smoother / filter {kind}']
+def test_observations_correct_the_time_correlated_velocity_error(summary):
+    assert _all_below(summary['velocity error: filter / free run'], 0.5)
+
+
+def test_smoothing_improves_the_retrospective_estimate(summary):
+    s = summary['smoothed / filter analysis (retrospective)']
     assert s['median'] < 0.95 and s['below_1'] >= 8

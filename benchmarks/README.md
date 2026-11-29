@@ -65,3 +65,23 @@ python benchmarks/benchmark_analysis.py --threads 1 --repeats 30 --warmup 3   # 
 
 Committed results in [results/](results/) were produced on the machine described in their
 `environment` sections.
+
+## Ensemble generation — `benchmark_sampling.py`
+
+Times `GaussianSampler` preparation (eigendecomposition of a dense covariance, or the per-axis
+circulant-embedding spectra of a grid) and one `sample` call of M members, separately, with the
+peak traced memory of each (`tracemalloc`, NumPy allocations, output included). Configurations:
+dense Gaussian covariances n ∈ {100, 1000, 2000} (M ∈ {20, 50, 100} at n = 1000), a rank-50 factor,
+independent errors, FFT grids 1-D 100 000 (L = 50 steps), 2-D 256 × 256 open and periodic (L = 10),
+3-D 64 × 64 × 32 (L = 4), a 2-D 128 × 128 grid with a correlation length of 500 steps (large
+embedding), and AR(1) trajectories of T ∈ {8, 32, 100} dates on a 4096-point grid. Accuracy: the
+relative Frobenius error of A Aᵀ against the target covariance for the dense models, and the sample
+variance against the target for all (exact covariance reproduction of every sampler, including
+extreme correlation lengths and periodic axes, is asserted in `tests/test_sampling.py`).
+
+```bash
+python benchmarks/benchmark_sampling.py        # -> results/sampling.{json,csv}
+```
+
+Same protocol as above (single BLAS thread by default, interleaved stages, samples of >= 5 ms),
+with 10 samples per stage and 1 warm-up call.

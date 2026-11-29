@@ -13,7 +13,7 @@ authors:
   - family-names: Kovalets
     given-names: Ivan
     orcid: "https://orcid.org/0000-0002-5553-3299"
-version: 0.1.0
+version: 0.2.0
 license: MIT
 repository-code: "https://github.com/flexborne/ensemble-da"
 type: software

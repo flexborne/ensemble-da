@@ -188,3 +188,45 @@ def test_trajectory_limits_and_log_mode():
     white = generate_trajectory(states, [0.0, 1.0, 2.0], 5, sampler=s, tau=0.0, rng=2)
     first = generate_ensemble(states[0], 5, sampler=s, rng=2)
     assert np.allclose(white[0], first) and not np.allclose(white[1] - states[1][:, None], first - states[0][:, None])
+
+
+@pytest.mark.parametrize('ratio', [1e-3, 0.3, 1.0, 30.0, 1000.0])
+def test_open_axis_at_extreme_correlation_lengths(ratio):
+    s = GaussianSampler.from_grid(9, std=1.0, spacing=1.0, correlation_length=ratio)
+    assert _rel(operator_covariance(s), kernel(np.arange(9.0), 1.0, ratio)) < 1e-12
+
+
+@pytest.mark.parametrize('ratio', [1e-4, 0.5, 1.0, 1.0001, 3.0, 1000.0])    # L / period, both branches
+def test_periodic_axis_at_extreme_correlation_lengths(ratio):
+    n = 8
+    s = GaussianSampler.from_grid(n, std=1.0, spacing=1.0, correlation_length=ratio * n, periodic=True)
+    ref = periodic_kernel(n, 1.0, ratio * n, images=int(7 * ratio) + 8)
+    assert np.abs(operator_covariance(s) - ref).max() < 1e-12
+
+
+def test_too_small_embedding_is_detected():
+    from ensemble_da.sampling import _axis_spectrum
+    with pytest.raises(ValueError, match='positive semi-definite'):
+        _axis_spectrum(10, 1.0, 20.0, False, 18)                  # minimal embedding of a long kernel
+
+
+def test_embedding_size_is_checked_before_allocation():
+    with pytest.raises(ValueError, match='max_points'):
+        GaussianSampler.from_grid((50, 50), std=1.0, spacing=1.0, correlation_length=1e9)
+    with pytest.raises(ValueError, match='max_points'):
+        GaussianSampler.from_grid(100, std=1.0, spacing=1.0, correlation_length=10.0, max_points=150)
+
+
+def test_blocks_of_members_do_not_change_the_sample(monkeypatch):
+    import ensemble_da.sampling as sampling
+    s = GaussianSampler.from_grid((6, 5), std=1.0, spacing=1.0, correlation_length=2.0, periodic=(True, False))
+    whole = s.sample(7, rng=21)
+    monkeypatch.setattr(sampling, 'CHUNK', 1)                      # one member per block
+    assert np.allclose(s.sample(7, rng=21), whole, rtol=0, atol=1e-14)    # same noise; FFT batching rounds
+
+
+def test_coordinate_axes_and_positive_lengths_are_required():
+    with pytest.raises(ValueError, match='correlation lengths'):
+        gaussian_covariance(np.arange(4.0), std=1.0, correlation_length=[1.0, 2.0])
+    with pytest.raises(ValueError, match='positive'):
+        GaussianSampler.from_grid(5, std=1.0, spacing=1.0, correlation_length=0.0)

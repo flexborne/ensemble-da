@@ -140,6 +140,11 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 - **Кілька дат**: `generate_trajectory` робить збурення процесом AR(1),
   $\mathrm{cov}(e(t_i), e(t_j)) = e^{-|t_i - t_j|/\tau} B$; `ar1_step` — точний перехід для похибок
   моделі чи параметрів у розширеному стані прогнозу.
+- **Часово корельовані похибки моделі** входять в аналізований стан: z = [x; q], прогноз просуває q
+  через `ar1_step` від його аналізованого значення, тож спостереження x коригують і q (див.
+  twin-експеримент). Компоненті без просторової позиції не можна дати множник 1 щодо локалізованого
+  поля (матриця локалізації стане невизначеною): такі стани аналізуйте без локалізації або задайте
+  координати всім компонентам.
 - Ансамблі навколо фіксованих полів описують апріорну модель похибок, а не динаміку моделі. Довжини
   кореляції моделі похибок і радіуси локалізації задаються незалежно.
 
@@ -147,11 +152,24 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 
 ```bash
 ensemble-da assimilate case.npz -o result [--transform log] [--no-perturb] [--seed 1]
+ensemble-da assimilate-window window.npz -o result [--transform log] [--no-perturb] [--seed 1]
+ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--seed 42]
+ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0.5 [--seed 42]
 ```
 
-`case.npz` містить `forecast`, `observations`, `observation_covariance`, `observation_indices` (або
-`observation_operator`) і, за потреби, `localization`; аналіз записується в `result.npz`,
-діагностика — в `result.json`.
+- `assimilate`: `forecast`, `observations`, `observation_covariance`, `observation_indices` (або
+  `observation_operator`) і, за потреби, `localization`.
+- `assimilate-window`: `forecasts` (T, n, M), `times`, `target_index`, `observations` і
+  `observation_indices` усіх моментів з `offsets` (T + 1), `covariance_blocks` (блоки R кожного
+  моменту, розгорнуті в порядку C), за потреби поля `Localization` (`horizontal`, `vertical`,
+  `horizontal_radius`, `vertical_radius`, `time_radius`, `metric`, `decoupled`).
+- `sample`: `state` (n,); `sample-trajectory`: `states` (T, n) і `times`. Рівно одна модель похибок:
+  `std`; `covariance`; `factor`; `coordinates` + `std` + `correlation_length`; або `shape` + `spacing` +
+  `std` + `correlation_length` (+ `periodic`). `sample` записує `forecast`, готовий для `assimilate`.
+
+Кожна команда записує `<output>.npz` і `<output>.json` (діагностику або параметри генерації з
+seed; без `--seed` записується фактично взята ентропія). Послідовний цикл потребує прогнозної
+моделі й лишається в Python API.
 
 ## Відтворення експериментів
 
@@ -160,16 +178,18 @@ pytest -q                                      # тести, без зовніш
 python examples/demo_transport_1d.py --seeds 40 --plot demo.png
 python benchmarks/verify_reference.py          # порівняння з незалежним розв'язувачем
 python benchmarks/benchmark_analysis.py        # заміри часу; див. benchmarks/README.md
+python benchmarks/benchmark_sampling.py        # генерація ансамблів: час, пам'ять, точність
 ```
 
-- **Twin-експеримент** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)):
-  періодична одновимірна модель адвекції–дифузії (200 комірок, 20 членів ансамблю,
-  50 логнормальних спостережень) генерує прогнозний ансамбль і синтетичні спостереження відомого
-  еталона; еталон і члени ансамблю беруть початкові поля й швидкості з одного апріорного розподілу,
-  а еталон, ансамбль, спостереження й асиміляція використовують незалежні потоки випадкових чисел.
-  Показує еталон, середнє прогнозу, середнє аналізу й спостереження в один момент, похибки одного
-  аналізу з локалізацією й без та циклів noda/filter/smoother; `--seeds N` підсумовує співвідношення
-  похибок за N seed. Іграшкова модель лежить в `examples/`, поза пакетом.
+- **Twin-експеримент** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)), повний
+  цикл: логнормальний апріорний розподіл із гауссовою кореляцією на періодичній сітці
+  (`GaussianSampler`) дає еталон і згенерований ансамбль (200 комірок, 100 членів); періодична
+  одновимірна модель адвекції–дифузії прогнозує його з часово корельованою (AR(1)) похибкою
+  швидкості в розширеному стані; 50 логнормальних спостережень кожного моменту асимілює
+  `run_sequential` як фільтр і згладжувач із фіксованим запізненням. Звітує похибки відносно еталона
+  для справжніх прогнозів, відфільтрованих і згладжених (ретроспективних) станів, а також для оцінки
+  похибки швидкості; `--seeds N` підсумовує співвідношення за N seed. Іграшкова модель лежить в
+  `examples/`, поза пакетом. Попередній експеримент із симетричними вікнами — коміт `123e762`.
 - **Незалежний еталон** ([benchmarks/verify_reference.py](benchmarks/verify_reference.py)):
   робочий розв'язувач проти зважених найменших квадратів у просторі стану на 384 задачах фільтра й
   288 вікнах згладжувача (зведений стан вікна проти повного багатомоментного), зокрема з виродженими
@@ -177,7 +197,8 @@ python benchmarks/benchmark_analysis.py        # заміри часу; див. 
 - **Бенчмарки** ([benchmarks/benchmark_analysis.py](benchmarks/benchmark_analysis.py)): заміри
   етапів розв'язувача в просторі спостережень проти двох розв'язувачів тієї самої задачі в просторі
   стану (Холецький і найменші квадрати) для кроків фільтра й вікон згладжувача, із записом
-  середовища; сирі результати в
+  середовища; [benchmarks/benchmark_sampling.py](benchmarks/benchmark_sampling.py) вимірює генерацію
+  ансамблів (щільні фактори, FFT-сітки, траєкторії) з піковою пам'яттю й точністю; сирі результати в
   [benchmarks/results/](benchmarks/results/).
 
 ## Структура пакета

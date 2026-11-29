@@ -16,7 +16,7 @@ from .reference import reference_analysis
 from .sampling import GaussianSampler, ar1_step, gaussian_covariance, generate_ensemble, generate_trajectory
 from .state import WindowState, build_window_state
 
-__version__ = '0.1.0'
+__version__ = '0.2.0'
 
 __all__ = [
     '__version__',

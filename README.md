@@ -140,6 +140,11 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,
   $\mathrm{cov}(e(t_i), e(t_j)) = e^{-|t_i - t_j|/\tau} B$; `ar1_step` is the exact transition for
   model errors or parameters carried in an augmented state of the forecast.
+- **Time-correlated model errors** belong in the analysed state: z = [x; q] with the forecast
+  advancing q by `ar1_step` from its analysed value, so observations of x also correct q (see the
+  twin experiment). A component without a position cannot be given factor 1 against a localized
+  field (the localization matrix would be indefinite): analyse such states unlocalized, or supply
+  coordinates for every component.
 - Ensembles generated around fixed fields describe a prior error model, not model dynamics. Correlation
   lengths of the error model and localization radii are independent settings.
 
@@ -147,11 +152,24 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 
 ```bash
 ensemble-da assimilate case.npz -o result [--transform log] [--no-perturb] [--seed 1]
+ensemble-da assimilate-window window.npz -o result [--transform log] [--no-perturb] [--seed 1]
+ensemble-da sample prior.npz -o ensemble --members 50 [--transform log] [--log-center mean] [--seed 42]
+ensemble-da sample-trajectory prior_times.npz -o trajectory --members 50 --tau 0.5 [--seed 42]
 ```
 
-`case.npz` holds `forecast`, `observations`, `observation_covariance`, `observation_indices` (or
-`observation_operator`) and optionally `localization`; the analysis is written to `result.npz`, the
-diagnostics to `result.json`.
+- `assimilate`: `forecast`, `observations`, `observation_covariance`, `observation_indices` (or
+  `observation_operator`) and optionally `localization`.
+- `assimilate-window`: `forecasts` (T, n, M), `times`, `target_index`, `observations` and
+  `observation_indices` of all times with `offsets` (T + 1), `covariance_blocks` (the per-time R
+  blocks flattened in C order), optionally the `Localization` fields (`horizontal`, `vertical`,
+  `horizontal_radius`, `vertical_radius`, `time_radius`, `metric`, `decoupled`).
+- `sample`: `state` (n,); `sample-trajectory`: `states` (T, n) and `times`. Exactly one error model:
+  `std`; `covariance`; `factor`; `coordinates` + `std` + `correlation_length`; or `shape` + `spacing` +
+  `std` + `correlation_length` (+ `periodic`). `sample` writes `forecast`, ready for `assimilate`.
+
+Each command writes `<output>.npz` and `<output>.json` (diagnostics, or the generation settings
+with the seed; without `--seed` the drawn entropy is recorded). The sequential cycle needs a forecast
+model and stays in the Python API.
 
 ## Reproducing the experiments
 
@@ -160,16 +178,18 @@ pytest -q                                      # test suite, no external data
 python examples/demo_transport_1d.py --seeds 40 --plot demo.png
 python benchmarks/verify_reference.py          # comparison with an independent solver
 python benchmarks/benchmark_analysis.py        # timing; see benchmarks/README.md
+python benchmarks/benchmark_sampling.py        # ensemble generation: time, memory, accuracy
 ```
 
-- **Twin experiment** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)): a periodic
-  1-D advection-diffusion model (200 cells, 20 members, 50 log-normal observations) generates the
-  forecast ensemble and synthetic observations of a known truth; truth and members draw their
-  initial fields and velocities from the same prior, and truth, ensemble, observations and
-  assimilation use independent random streams. It shows the truth, forecast mean, analysis mean
-  and observations at one time, the errors of one analysis with and without localization, and of
-  noda/filter/smoother cycles; `--seeds N` summarizes the error ratios over N seeds. The toy model
-  lives in `examples/`, outside the package.
+- **Twin experiment** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)), the whole
+  cycle: a log-normal prior with a Gaussian correlation on a periodic grid (`GaussianSampler`)
+  gives the truth and a generated ensemble (200 cells, 100 members); a periodic 1-D
+  advection-diffusion model forecasts it with a time-correlated (AR(1)) velocity error carried in an
+  augmented state; 50 log-normal observations per time are assimilated by `run_sequential` as a
+  filter and a fixed-lag smoother. It reports the errors against the truth of true forecasts,
+  filtered states and smoothed (retrospective) states, and of the estimated velocity error;
+  `--seeds N` summarizes the ratios over N seeds. The toy model lives in `examples/`, outside the
+  package. The earlier symmetric-window experiment is commit `123e762`.
 - **Independent reference** ([benchmarks/verify_reference.py](benchmarks/verify_reference.py)):
   the production solver against state-space weighted least squares on 384 filter problems and 288
   smoother windows (the reduced window state against the full multi-time state), including
@@ -177,7 +197,8 @@ python benchmarks/benchmark_analysis.py        # timing; see benchmarks/README.m
 - **Benchmarks** ([benchmarks/benchmark_analysis.py](benchmarks/benchmark_analysis.py)): stage
   timings of the observation-space solver against two state-space solvers of the same problem
   (Cholesky and least squares), for filter steps and smoother windows, with the environment
-  recorded; raw results in
+  recorded; [benchmarks/benchmark_sampling.py](benchmarks/benchmark_sampling.py) times ensemble
+  generation (dense factors, FFT grids, trajectories) with peak memory and accuracy; raw results in
   [benchmarks/results/](benchmarks/results/).
 
 ## Package layout

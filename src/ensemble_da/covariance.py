@@ -67,12 +67,17 @@ class Localization:
             if n is None:
                 raise ValueError('pass components: no per-component coordinates to infer n from')
             components = np.arange(n)
-        return self.block(components, components, times, times)
+        comp = np.asarray(components, dtype=int)
+        same = np.eye(comp.size, dtype=bool) if times is None else None    # untimed repeats: other times
+        return self._factors(comp, comp, times, times, same)
 
     def block(self, rows, cols, row_times=None, col_times=None) -> np.ndarray:
         """Localization factors between (component, time) rows and columns, (len(rows), len(cols));
-        the time factor applies when both time arrays are given. matrix() is the square case."""
-        r, c = np.asarray(rows, dtype=int), np.asarray(cols, dtype=int)
+        the time factor applies when both time arrays are given. Decoupled components keep factor 1
+        only for the same component at the same time."""
+        return self._factors(np.asarray(rows, dtype=int), np.asarray(cols, dtype=int), row_times, col_times, None)
+
+    def _factors(self, r, c, row_times, col_times, same) -> np.ndarray:
         exponent = np.zeros((r.size, c.size))
         if self.horizontal is not None and self.horizontal_radius:
             pos = np.asarray(self.horizontal, dtype=float)
@@ -90,6 +95,7 @@ class Localization:
         rho = np.exp(-exponent)
         if self.decoupled is not None:             # keep only the same component at the same time
             dec = np.asarray(self.decoupled, dtype=bool)
-            same = (r[:, None] == c[None, :]) & ((dt == 0) if timed else True)
+            if same is None:
+                same = (r[:, None] == c[None, :]) & ((dt == 0) if timed else True)
             rho[(dec[r][:, None] | dec[c][None, :]) & ~same] = 0.0
         return rho
