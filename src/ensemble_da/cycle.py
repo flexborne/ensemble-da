@@ -38,11 +38,6 @@ class CycleResult:
     forecasts: dict = field(default_factory=dict)   # time -> latest forecast (times[0]: initial ensemble)
 
 
-def _rounding(times) -> float:
-    """Rounding of differences of these times: 16 units in the last place of the largest one."""
-    return 16 * np.spacing(np.abs(np.asarray(times, dtype=float)).max())
-
-
 def _check_times(times, observations, minimum) -> list:
     times = [float(t) for t in times]
     if len(times) < minimum or not np.all(np.isfinite(times)) or any(b <= a for a, b in pairwise(times)):
@@ -56,7 +51,7 @@ def _check_times(times, observations, minimum) -> list:
 def derive_windows(times, window):
     """0-based inclusive (first, last) indices of the times lying within +/- window of each time."""
     t = np.asarray(times, dtype=float)
-    tol = 1e-9 + _rounding(t)                         # the window cycle's allowance, kept for compatibility
+    tol = 1e-9 + 16 * np.spacing(np.abs(t).max())     # the window cycle's allowance, kept for compatibility
     first = np.searchsorted(t, t - window - tol, side='left')
     last = np.searchsorted(t, t + window + tol, side='right') - 1
     return first.tolist(), last.tolist()
@@ -143,7 +138,8 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
         X_i += (rho_i * C(X_i, H X_k)) (C(H X_k, H X_k) * rho_k + R)^-1 (Y - H X_k),
     C being ensemble covariances and rho the localization at the states' times. Each forecast starts
     from the filtered state; smoothed states are retrospective estimates and never seed a forecast.
-    Every time is analysed, the first and the last included; one forecast per interval.
+    Every time is analysed, the first and the last included; one forecast per interval. A state at s is
+    updated by the observations at t when t - s <= lag (up to rounding of the times for lag > 0).
 
     forecast     : callable(ensemble (n, M), t_from, t_to) -> ensemble (n, M).
     observations : {time: Observations}; a time without an entry has no observations. Errors at
@@ -157,7 +153,9 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
         raise ValueError(f'lag must be >= 0 (got {lag})')
     times = _check_times(times, observations, minimum=1)
     to_space, from_space = (to_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
-    reach = lag + _rounding(times)                    # lag = 0 is the filter at any time scale
+    # t, s and lag carry half a unit in the last place each and t - s one more: allow 4 units of the largest
+    # time for lag > 0 (decimal times); lag = 0 is exactly the filter, whatever the spacing of the times
+    reach = lag + 4 * np.spacing(np.abs(np.asarray(times)).max()) if lag > 0 else 0.0
     rng = np.random.default_rng(rng)
     result = SequentialResult()
     buffer = {}                                       # time -> analysis-space state still within lag

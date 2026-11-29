@@ -8,7 +8,6 @@ from scipy.spatial.distance import cdist
 
 EARTH_RADIUS_M = 6_371_000.0
 METRICS = ('euclidean', 'great_circle')
-SYMMETRY_TOLERANCE = 1e-10   # relative asymmetry of a covariance accepted as rounding of its assembly
 
 
 def anomalies(X) -> np.ndarray:
@@ -24,9 +23,10 @@ def estimate_covariance(X) -> np.ndarray:
 
 
 def check_symmetric(B, name='covariance') -> np.ndarray:
-    """B as a float array, symmetrized; an asymmetric B would be read through one triangle silently."""
+    """B as a float array, symmetrized; an asymmetric B would be read through one triangle silently.
+    Accepted asymmetry: n * eps * max|B|, the rounding of entries B_ij and B_ji summed in different orders."""
     B = np.asarray(B, dtype=float)
-    if np.abs(B - B.T).max(initial=0.0) > SYMMETRY_TOLERANCE * np.abs(B).max(initial=0.0):
+    if np.abs(B - B.T).max(initial=0.0) > B.shape[0] * np.finfo(float).eps * np.abs(B).max(initial=0.0):
         raise ValueError(f'{name} must be symmetric')
     return (B + B.T) / 2
 

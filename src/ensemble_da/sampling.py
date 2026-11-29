@@ -7,7 +7,7 @@ the sample afterwards. Forecast models stay outside the package.
 """
 from __future__ import annotations
 
-from math import ceil, prod
+from math import ceil, log, prod, sqrt
 from operator import index
 
 import numpy as np
@@ -18,10 +18,10 @@ from .covariance import check_symmetric
 from .transform import check_transform
 
 LOG_CENTERS = ('median', 'mean')
-DECAY = 6.1                              # exp(-DECAY^2) < 1e-16: the Gaussian kernel has vanished beyond it
-NEGATIVE_EIGENVALUE = 1e-10              # relative to the largest: what rounding of a PSD matrix can produce
-MAX_POINTS = 2 ** 26                     # default limit of the embedded grid per member (~1.5 GiB peak in the FFTs)
-MAX_NOISE_VALUES_PER_BLOCK = 2 ** 24     # white-noise values drawn and transformed at once
+EPS = np.finfo(float).eps
+DECAY = sqrt(-log(EPS))     # exp(-(d/L)^2) < machine epsilon beyond DECAY correlation lengths (about 6.0)
+MAX_WORK_VALUES = 2 ** 26   # resource limit: white-noise values per block of members, and the default
+                            # largest grid embedding per member (512 MiB of float64; FFT peaks ~3x that)
 
 
 def _std(std, size=None) -> np.ndarray:
@@ -49,13 +49,22 @@ def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
     return s[:, None] * np.exp(-cdist(x / length, x / length, 'sqeuclidean')) * s[None, :]
 
 
+def _nonnegative(lam, size, what) -> np.ndarray:
+    """Eigenvalues of a positive semi-definite matrix of dimension `size`, with rounding-level negative
+    values set to zero. Accepted: size * eps * max(lam), the error bound of a symmetric eigensolver or a
+    DFT of `size` terms (and of matrix entries assembled to machine precision); anything more negative
+    means the matrix is not positive semi-definite."""
+    if lam.size and lam.min() < -size * EPS * max(lam.max(), 0.0):
+        raise ValueError(f'{what} is not positive semi-definite (eigenvalue {lam.min():.3g}, largest {lam.max():.3g})')
+    return np.maximum(lam, 0.0)
+
+
 def _covariance_factor(covariance) -> np.ndarray:
     """A with A A^T = B for a symmetric positive semi-definite B (eigendecomposition, so singular
-    and zero matrices work; eigenvalues that are negative only by rounding become zero)."""
-    w, V = np.linalg.eigh(check_symmetric(covariance))
-    if w.size and w[0] < -NEGATIVE_EIGENVALUE * max(w[-1], 0.0):
-        raise ValueError(f'covariance is not positive semi-definite (eigenvalue {w[0]:.3g})')
-    return V * np.sqrt(np.maximum(w, 0.0))
+    and zero matrices work)."""
+    B = check_symmetric(covariance)
+    w, V = np.linalg.eigh(B)
+    return V * np.sqrt(_nonnegative(w, B.shape[0], 'covariance'))
 
 
 def _embedding_size(n, spacing, length, periodic) -> int:
@@ -69,7 +78,7 @@ def _embedding_size(n, spacing, length, periodic) -> int:
 def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
     """Eigenvalues (P,) of the symmetric circulant matrix whose leading n x n block is the unit-variance
     Gaussian correlation exp(-(d/L)^2) on n points of the axis (Dietrich & Newsam 1997); periodic axes
-    use the periodized Gaussian of period n * spacing. Only rounding-level negative values are accepted."""
+    use the periodized Gaussian of period n * spacing."""
     if n == 1:
         return np.ones(1)
     if periodic and length <= n * spacing:          # sum over a few images
@@ -85,10 +94,7 @@ def _axis_spectrum(n, spacing, length, periodic, P) -> np.ndarray:
     else:
         j = np.arange(P)
         lam = fft.fft(np.exp(-((np.minimum(j, P - j) * spacing / length) ** 2))).real
-    if lam.min() < -NEGATIVE_EIGENVALUE * lam.max():
-        raise ValueError(f'circulant embedding is not positive semi-definite (eigenvalue {lam.min() / lam.max():.3g} '
-                         'of the largest)')
-    return np.maximum(lam, 0.0)
+    return _nonnegative(lam, lam.size, 'circulant embedding')
 
 
 class GaussianSampler:
@@ -119,7 +125,7 @@ class GaussianSampler:
         rounding."""
         rng = np.random.default_rng(rng)
         out = np.empty((self.size, n_members))
-        step = max(1, MAX_NOISE_VALUES_PER_BLOCK // max(self._noise_size, 1))
+        step = max(1, MAX_WORK_VALUES // max(self._noise_size, 1))
         for start in range(0, n_members, step):
             stop = min(start + step, n_members)
             out[:, start:stop] = self._apply(rng.standard_normal((stop - start, self._noise_size)))
@@ -149,7 +155,7 @@ class GaussianSampler:
 
     @classmethod
     def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False,
-                  max_points=MAX_POINTS) -> GaussianSampler:
+                  max_points=MAX_WORK_VALUES) -> GaussianSampler:
         """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of 1-3 axes, sampled exactly by
         circulant embedding with FFTs, one axis after another; the grid covariance is never formed.
 

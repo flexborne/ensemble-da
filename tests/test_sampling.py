@@ -224,7 +224,7 @@ def test_blocks_of_members_do_not_change_the_sample(monkeypatch):
     from ensemble_da import sampling
     s = GaussianSampler.from_grid((6, 5), std=1.0, spacing=1.0, correlation_length=2.0, periodic=(True, False))
     whole = s.sample(7, rng=21)
-    monkeypatch.setattr(sampling, 'MAX_NOISE_VALUES_PER_BLOCK', 1)                    # one member per block
+    monkeypatch.setattr(sampling, 'MAX_WORK_VALUES', 1)                    # one member per block
     np.testing.assert_allclose(s.sample(7, rng=21), whole, rtol=0, atol=1e-14)    # same noise; FFT batching rounds
 
 

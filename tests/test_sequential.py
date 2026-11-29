@@ -249,3 +249,10 @@ def test_invalid_lag_and_indices_are_rejected():
         run_sequential(forecast, initial(), TIMES, observations(), lag=-0.1)
     with pytest.raises(ValueError, match='in 0..5'):                 # -1 would select the last component
         run_sequential(forecast, initial(), [0.0], {0.0: Observations([0.1], [-1], [[0.1]])})
+
+
+def test_lag_zero_is_the_filter_for_times_one_ulp_apart():
+    t = [1.0, float(np.nextafter(1.0, np.inf))]
+    out = run_sequential(lambda X, a, b: X, initial(), t, {t[1]: Observations([0.3], [2], [[0.1]])}, lag=0.0, rng=17)
+    np.testing.assert_array_equal(out.smoothed[t[0]], out.filtered[t[0]])
+    np.testing.assert_array_equal(out.smoothed[t[0]], out.forecasts[t[0]])        # nothing reached t0
