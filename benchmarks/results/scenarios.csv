@@ -22,3 +22,13 @@ scenario,reference,metric,geometric_mean_ratio,ci95_low,ci95_high,below_1,seeds
 "field only, 20 members, localized 0.08","field only, 20 members, unlocalized",forecast,0.25262161293450197,0.22872348044450413,0.27901673758026607,40,40
 "field only, 20 members, localized 0.08","field only, 20 members, unlocalized",filtered,0.2220709902955733,0.20008905442806868,0.24646787837455336,40,40
 "field only, 20 members, localized 0.08","field only, 20 members, unlocalized",smoothed,0.20997775316739228,0.1887351880823417,0.23361121618714986,40,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",forecast,0.9675007584332243,0.9459230743690543,0.9895706563593761,26,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",filtered,0.9654344583347649,0.950920439745473,0.9801700062201004,34,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",smoothed,0.9644703924378208,0.9457780771878994,0.9835321417630608,31,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",velocity,0.9833808335395516,0.9340716109608671,1.0352930679245933,19,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",forecast,0.6959444045458918,0.6287101796202974,0.7703686530274519,35,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",filtered,0.6957878166364229,0.6271802782238339,0.7719003651560977,35,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",smoothed,0.6950346115659846,0.6254666871258665,0.772340272020702,34,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",forecast,0.9871254187987443,0.9711428492248055,1.0033710212832274,22,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",filtered,0.9863629565609123,0.9679055910498194,1.0051722927029845,23,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",smoothed,0.9836473041733745,0.9638406762667121,1.0038609521599038,25,40

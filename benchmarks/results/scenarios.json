@@ -1,6 +1,6 @@
 {
   "environment": {
-    "timestamp_utc": "2026-11-29T20:38:11+00:00",
+    "timestamp_utc": "2026-11-29T21:19:21+00:00",
     "python": "3.12.4",
     "implementation": "CPython",
     "os": "Darwin 23.0.0",
@@ -12,7 +12,7 @@
     "ensemble_da": "0.2.0",
     "blas": {"numpy": {"blas": {"name": "accelerate", "version": "unknown"}, "lapack": {"name": "accelerate", "version": "unknown"}}, "scipy": {"blas": {"name": "Accelerate", "version": "unknown"}, "lapack": {"name": "Accelerate", "version": "unknown"}}, "threadpoolctl": "not installed"},
     "thread_env": {},
-    "git_commit": "fe07c88845a4607da415d8dbd9961f8eeda66ad4"
+    "git_commit": "a29fa9ee6426efb9c7bac263b23b48ec8e255eb4"
   },
   "seeds": 40,
   "scored_times": [
@@ -32,7 +32,10 @@
     "constant error, estimated as constant": {"tau_true": "inf", "tau_model": "inf"},
     "constant error, modelled as AR(1) 0.5": {"tau_true": "inf", "tau_model": 0.5},
     "field only, 20 members, unlocalized": {"q_std": 0.0, "n_members": 20},
-    "field only, 20 members, localized 0.08": {"q_std": 0.0, "n_members": 20, "localization_radius": 0.08}
+    "field only, 20 members, localized 0.08": {"q_std": 0.0, "n_members": 20, "localization_radius": 0.08},
+    "AR(1) error, tau correct, oversample 4": {"oversample": 4},
+    "field only, 20 unlocalized, oversample 4": {"q_std": 0.0, "n_members": 20, "oversample": 4},
+    "field only, 20 localized, oversample 4": {"q_std": 0.0, "n_members": 20, "localization_radius": 0.08, "oversample": 4}
   },
   "summary": {
     "AR(1) error, tau correct (0.5)": {"filter forecast / free run": [0.20836794083878088, 0.19239922092372946, 0.2256620300276842], "smoothed / filtered": [0.917207111176971, 0.8998040805657938, 0.9349467322537783], "spread / RMSE filtered (median)": 0.8541286082486532, "spread / RMSE smoothed (median)": 0.7770355669913483},
@@ -43,7 +46,10 @@
     "constant error, estimated as constant": {"filter forecast / free run": [0.1476832954422764, 0.1352346556683339, 0.1612778591767269], "smoothed / filtered": [0.8453729863237099, 0.8291321542552254, 0.8619319397253536], "spread / RMSE filtered (median)": 0.8133676205098468, "spread / RMSE smoothed (median)": 0.7778891561918446},
     "constant error, modelled as AR(1) 0.5": {"filter forecast / free run": [0.16525542826729323, 0.14931405083794855, 0.18289877220895648], "smoothed / filtered": [0.8835560011199054, 0.8649524782629994, 0.9025596512339555], "spread / RMSE filtered (median)": 0.8692762237378575, "spread / RMSE smoothed (median)": 0.8351333727960709},
     "field only, 20 members, unlocalized": {"filter forecast / free run": [0.44357066542035944, 0.4116090465957212, 0.4780141176408872], "smoothed / filtered": [0.9862761467657077, 0.9822130650147698, 0.99035603610545], "spread / RMSE filtered (median)": 0.12640350191082284, "spread / RMSE smoothed (median)": 0.09825779625506169},
-    "field only, 20 members, localized 0.08": {"filter forecast / free run": [0.11205553694892151, 0.10377860901669528, 0.12099259645011343], "smoothed / filtered": [0.9325668743351605, 0.9242123121275788, 0.9409969589186773], "spread / RMSE filtered (median)": 0.8606407410311228, "spread / RMSE smoothed (median)": 0.8061245320944974}
+    "field only, 20 members, localized 0.08": {"filter forecast / free run": [0.11205553694892151, 0.10377860901669528, 0.12099259645011343], "smoothed / filtered": [0.9325668743351605, 0.9242123121275788, 0.9409969589186773], "spread / RMSE filtered (median)": 0.8606407410311228, "spread / RMSE smoothed (median)": 0.8061245320944974},
+    "AR(1) error, tau correct, oversample 4": {"filter forecast / free run": [0.20230524157732183, 0.1870203900665947, 0.21883929744283498], "smoothed / filtered": [0.9162912042620204, 0.8995158911223222, 0.933379364716271], "spread / RMSE filtered (median)": 0.882056231377037, "spread / RMSE smoothed (median)": 0.8152684365406012},
+    "field only, 20 unlocalized, oversample 4": {"filter forecast / free run": [0.3167006339796111, 0.29218954652398554, 0.3432678983772411], "smoothed / filtered": [0.9852084819161169, 0.9813697057733102, 0.9890622740128379], "spread / RMSE filtered (median)": 0.19150257698229028, "spread / RMSE smoothed (median)": 0.14776059844616196},
+    "field only, 20 localized, oversample 4": {"filter forecast / free run": [0.11347945053812279, 0.10548392131075175, 0.12208102935894244], "smoothed / filtered": [0.9299993332064295, 0.9213663031924866, 0.938713253097681], "spread / RMSE filtered (median)": 0.8542466566952063, "spread / RMSE smoothed (median)": 0.8049516532583046}
   },
   "comparisons": [
     {"scenario": "AR(1) error, model white (tau 0)", "reference": "AR(1) error, tau correct (0.5)", "metric": "forecast", "geometric_mean_ratio": 1.1131305879848896, "ci95": [1.0654842735385046, 1.1629075498154773], "below_1": 9, "seeds": 40},
@@ -68,6 +74,16 @@
     {"scenario": "constant error, estimated as constant", "reference": "constant error, modelled as AR(1) 0.5", "metric": "velocity", "geometric_mean_ratio": 0.4086366040566605, "ci95": [0.3332885980970716, 0.501018862116385], "below_1": 36, "seeds": 40},
     {"scenario": "field only, 20 members, localized 0.08", "reference": "field only, 20 members, unlocalized", "metric": "forecast", "geometric_mean_ratio": 0.25262161293450197, "ci95": [0.22872348044450413, 0.27901673758026607], "below_1": 40, "seeds": 40},
     {"scenario": "field only, 20 members, localized 0.08", "reference": "field only, 20 members, unlocalized", "metric": "filtered", "geometric_mean_ratio": 0.2220709902955733, "ci95": [0.20008905442806868, 0.24646787837455336], "below_1": 40, "seeds": 40},
-    {"scenario": "field only, 20 members, localized 0.08", "reference": "field only, 20 members, unlocalized", "metric": "smoothed", "geometric_mean_ratio": 0.20997775316739228, "ci95": [0.1887351880823417, 0.23361121618714986], "below_1": 40, "seeds": 40}
+    {"scenario": "field only, 20 members, localized 0.08", "reference": "field only, 20 members, unlocalized", "metric": "smoothed", "geometric_mean_ratio": 0.20997775316739228, "ci95": [0.1887351880823417, 0.23361121618714986], "below_1": 40, "seeds": 40},
+    {"scenario": "AR(1) error, tau correct, oversample 4", "reference": "AR(1) error, tau correct (0.5)", "metric": "forecast", "geometric_mean_ratio": 0.9675007584332243, "ci95": [0.9459230743690543, 0.9895706563593761], "below_1": 26, "seeds": 40},
+    {"scenario": "AR(1) error, tau correct, oversample 4", "reference": "AR(1) error, tau correct (0.5)", "metric": "filtered", "geometric_mean_ratio": 0.9654344583347649, "ci95": [0.950920439745473, 0.9801700062201004], "below_1": 34, "seeds": 40},
+    {"scenario": "AR(1) error, tau correct, oversample 4", "reference": "AR(1) error, tau correct (0.5)", "metric": "smoothed", "geometric_mean_ratio": 0.9644703924378208, "ci95": [0.9457780771878994, 0.9835321417630608], "below_1": 31, "seeds": 40},
+    {"scenario": "AR(1) error, tau correct, oversample 4", "reference": "AR(1) error, tau correct (0.5)", "metric": "velocity", "geometric_mean_ratio": 0.9833808335395516, "ci95": [0.9340716109608671, 1.0352930679245933], "below_1": 19, "seeds": 40},
+    {"scenario": "field only, 20 unlocalized, oversample 4", "reference": "field only, 20 members, unlocalized", "metric": "forecast", "geometric_mean_ratio": 0.6959444045458918, "ci95": [0.6287101796202974, 0.7703686530274519], "below_1": 35, "seeds": 40},
+    {"scenario": "field only, 20 unlocalized, oversample 4", "reference": "field only, 20 members, unlocalized", "metric": "filtered", "geometric_mean_ratio": 0.6957878166364229, "ci95": [0.6271802782238339, 0.7719003651560977], "below_1": 35, "seeds": 40},
+    {"scenario": "field only, 20 unlocalized, oversample 4", "reference": "field only, 20 members, unlocalized", "metric": "smoothed", "geometric_mean_ratio": 0.6950346115659846, "ci95": [0.6254666871258665, 0.772340272020702], "below_1": 34, "seeds": 40},
+    {"scenario": "field only, 20 localized, oversample 4", "reference": "field only, 20 members, localized 0.08", "metric": "forecast", "geometric_mean_ratio": 0.9871254187987443, "ci95": [0.9711428492248055, 1.0033710212832274], "below_1": 22, "seeds": 40},
+    {"scenario": "field only, 20 localized, oversample 4", "reference": "field only, 20 members, localized 0.08", "metric": "filtered", "geometric_mean_ratio": 0.9863629565609123, "ci95": [0.9679055910498194, 1.0051722927029845], "below_1": 23, "seeds": 40},
+    {"scenario": "field only, 20 localized, oversample 4", "reference": "field only, 20 members, localized 0.08", "metric": "smoothed", "geometric_mean_ratio": 0.9836473041733745, "ci95": [0.9638406762667121, 1.0038609521599038], "below_1": 25, "seeds": 40}
   ]
 }

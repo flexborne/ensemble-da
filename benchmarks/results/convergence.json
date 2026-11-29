@@ -1,6 +1,6 @@
 {
   "environment": {
-    "timestamp_utc": "2026-11-29T20:37:57+00:00",
+    "timestamp_utc": "2026-11-29T21:19:07+00:00",
     "python": "3.12.4",
     "implementation": "CPython",
     "os": "Darwin 23.0.0",
@@ -12,7 +12,7 @@
     "ensemble_da": "0.2.0",
     "blas": {"numpy": {"blas": {"name": "accelerate", "version": "unknown"}, "lapack": {"name": "accelerate", "version": "unknown"}}, "scipy": {"blas": {"name": "Accelerate", "version": "unknown"}, "lapack": {"name": "Accelerate", "version": "unknown"}}, "threadpoolctl": "not installed"},
     "thread_env": {},
-    "git_commit": "fe07c88845a4607da415d8dbd9961f8eeda66ad4"
+    "git_commit": "a29fa9ee6426efb9c7bac263b23b48ec8e255eb4"
   },
   "seed": 0,
   "generation": [
