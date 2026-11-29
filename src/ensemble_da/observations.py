@@ -14,7 +14,7 @@ def check_indices(indices, n=None) -> np.ndarray:
     idx = np.asarray(indices)
     if idx.size and (not np.issubdtype(idx.dtype, np.integer) or (n is not None and (idx.min() < 0 or idx.max() >= n))):
         raise ValueError('observation indices must be integers' + (f' in 0..{n - 1}' if n is not None else ''))
-    return idx.astype(int).ravel()
+    return idx.astype(int, copy=False).ravel()
 
 
 def check_observation_covariance(R, p) -> np.ndarray:

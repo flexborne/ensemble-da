@@ -15,7 +15,7 @@ from scipy import fft
 from scipy.spatial.distance import cdist
 
 from .covariance import check_symmetric
-from .transform import check_transform
+from .transform import check_transform, to_log
 
 LOG_CENTERS = ('median', 'mean')
 EPS = np.finfo(float).eps
@@ -35,6 +35,17 @@ def _std(std, size=None) -> np.ndarray:
     return s
 
 
+def _gaussian_correlation(coordinates, correlation_length) -> np.ndarray:
+    """C_ij = exp(-sum_a ((x_ia - x_ja) / L_a)^2) for (n, d) or (n,) coordinates."""
+    x = np.asarray(coordinates, dtype=float)
+    x, length = (x[:, None] if x.ndim == 1 else x), np.asarray(correlation_length, dtype=float)
+    if length.size not in (1, x.shape[1]):          # would broadcast the coordinates silently
+        raise ValueError(f'{length.size} correlation lengths for {x.shape[1]}-D coordinates')
+    if not np.all(np.isfinite(length) & (length > 0)):     # a negative length would pass through the square
+        raise ValueError('correlation_length must be finite and positive')
+    return np.exp(-cdist(x / length, x / length, 'sqeuclidean'))
+
+
 def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
     """B_ij = s_i s_j exp(-sum_a ((x_ia - x_ja) / L_a)^2) for (n, d) or (n,) coordinates.
 
@@ -42,30 +53,26 @@ def gaussian_covariance(coordinates, *, std, correlation_length) -> np.ndarray:
     The Gaussian kernel needs Euclidean coordinates; for [lat, lon] use a projection or 3-D
     Cartesian points on the sphere (chord distance).
     """
-    x = np.asarray(coordinates, dtype=float)
-    x, length = (x[:, None] if x.ndim == 1 else x), np.asarray(correlation_length, dtype=float)
-    if length.size not in (1, x.shape[1]):          # would broadcast the coordinates silently
-        raise ValueError(f'{length.size} correlation lengths for {x.shape[1]}-D coordinates')
-    if not np.all(np.isfinite(length) & (length > 0)):     # a negative length would pass through the square
-        raise ValueError('correlation_length must be finite and positive')
-    s = _std(std, x.shape[0])
-    return s[:, None] * np.exp(-cdist(x / length, x / length, 'sqeuclidean')) * s[None, :]
+    C = _gaussian_correlation(coordinates, correlation_length)
+    s = _std(std, C.shape[0])
+    return s[:, None] * C * s[None, :]
 
 
-def _nonnegative(lam, size, what) -> np.ndarray:
-    """Eigenvalues of a positive semi-definite matrix of dimension `size`, with rounding-level negative
-    values set to zero. Accepted: size * eps * max(lam), the error bound of a symmetric eigensolver (and of
-    matrix entries assembled to machine precision); anything more negative means the matrix is not
-    positive semi-definite."""
-    if lam.size and lam.min() < -size * EPS * max(lam.max(), 0.0):
-        raise ValueError(f'{what} is not positive semi-definite (eigenvalue {lam.min():.3g}, largest {lam.max():.3g})')
-    return np.maximum(lam, 0.0)
+def _correlation_factor(C) -> np.ndarray:
+    """V sqrt(w) for a correlation matrix C = V diag(w) V^T (positive semi-definite, unit diagonal). Negative
+    eigenvalues down to -n eps max(w) are the rounding of a symmetric eigensolver (and of entries assembled
+    to machine precision) and become zero; anything more negative means C is not positive semi-definite."""
+    w, V = np.linalg.eigh(C)
+    if w.size and w[0] < -C.shape[0] * EPS * max(w[-1], 0.0):
+        raise ValueError(f'covariance is not positive semi-definite (eigenvalue {w[0]:.3g} of its correlation, '
+                         f'largest {w[-1]:.3g})')
+    return V * np.sqrt(np.maximum(w, 0.0))
 
 
 def _covariance_factor(covariance) -> np.ndarray:
-    """A with A A^T = B for a symmetric positive semi-definite B, so singular and zero matrices work.
-    The eigendecomposition is taken of the correlation matrix D^-1 B D^-1, D = sqrt(diag B), and A = D V
-    sqrt(w): the checks then do not depend on the units of the components."""
+    """A with A A^T = B for a symmetric positive semi-definite B, so singular and zero matrices work. The
+    correlation D^-1 B D^-1, D = sqrt(diag B), is factorized and A = D V sqrt(w): the checks then do not
+    depend on the units of the components."""
     B = check_symmetric(covariance)
     var = np.diag(B)
     if np.any(var < 0):
@@ -74,8 +81,7 @@ def _covariance_factor(covariance) -> np.ndarray:
     if np.any(B[s == 0] != 0):
         raise ValueError('covariance is not positive semi-definite (a zero variance with non-zero covariances)')
     inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0)
-    w, V = np.linalg.eigh(B * np.outer(inv, inv))
-    return s[:, None] * (V * np.sqrt(_nonnegative(w, B.shape[0], 'covariance')))
+    return s[:, None] * _correlation_factor(B * np.outer(inv, inv))
 
 
 def _periodic_spectrum(P, spacing, length) -> np.ndarray:
@@ -194,8 +200,10 @@ class GaussianSampler:
 
     @classmethod
     def from_coordinates(cls, coordinates, *, std, correlation_length) -> GaussianSampler:
-        """Gaussian correlation over scattered points; see `gaussian_covariance`."""
-        return cls.from_covariance(gaussian_covariance(coordinates, std=std, correlation_length=correlation_length))
+        """Gaussian correlation over scattered points (see `gaussian_covariance`), its correlation matrix
+        factorized directly and scaled by std."""
+        C = _gaussian_correlation(coordinates, correlation_length)
+        return cls.from_factor(_std(std, C.shape[0])[:, None] * _correlation_factor(C))
 
     @classmethod
     def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False,
@@ -234,22 +242,25 @@ class GaussianSampler:
         return cls(apply, points, s ** 2)
 
 
-def _perturb(state, E, variance, transform, log_center) -> np.ndarray:
-    """Ensemble (n, M) from a state (n,) and perturbations E (n, M) of the analysis space."""
+def _ensemble_maker(states, variance, transform, log_center):
+    """Checks the generation settings once; returns make(k, E), the ensemble (n, M) of state k (of states
+    (T, n)) perturbed by E (n, M) in the analysis space."""
     check_transform(transform)
     if log_center not in LOG_CENTERS:
         raise ValueError(f'log_center must be one of {LOG_CENTERS} (got {log_center!r})')
-    state = np.asarray(state, dtype=float).ravel()
-    if E.shape[0] != state.size:                     # would broadcast silently
-        raise ValueError(f'the sampler has {E.shape[0]} components, the state {state.size}')
+    states = np.asarray(states, dtype=float)
+    if states.shape[1] != variance.size:             # would broadcast silently
+        raise ValueError(f'the sampler has {variance.size} components, the state {states.shape[1]}')
     if transform == 'none':
-        return state[:, None] + E
-    if not np.all(state > 0):
-        raise ValueError("transform='log' needs a positive state")
-    shift = variance[:, None] / 2 if log_center == 'mean' else 0.0
-    X = np.exp(np.log(state)[:, None] + E - shift)  # in log space: no overflow or underflow of exp(E - shift)
-    np.copyto(X, state[:, None], where=(variance == 0)[:, None])    # unperturbed components keep their value
-    return X
+        return lambda k, E: states[k][:, None] + E
+    base = to_log(states) - (variance / 2 if log_center == 'mean' else 0.0)
+    unperturbed = (variance == 0)[:, None]
+
+    def make(k, E):
+        X = np.exp(base[k][:, None] + E)             # in log space: no overflow or underflow of exp(E - shift)
+        np.copyto(X, states[k][:, None], where=unperturbed)     # unperturbed components keep their value
+        return X
+    return make
 
 
 def generate_ensemble(state, n_members, *, sampler, transform='none', log_center='median', rng=None) -> np.ndarray:
@@ -261,7 +272,8 @@ def generate_ensemble(state, n_members, *, sampler, transform='none', log_center
                       covariance is that of log x. E.g. std = ln(GSD), or log1p(cv^2) ** 0.5.
     Components with zero variance keep their exact value.
     """
-    return _perturb(state, sampler.sample(n_members, rng=rng), sampler.variance, transform, log_center)
+    make = _ensemble_maker(np.ravel(state)[None, :], sampler.variance, transform, log_center)
+    return make(0, sampler.sample(n_members, rng=rng))
 
 
 def ar1_step(previous, innovation, *, dt, tau) -> np.ndarray:
@@ -284,15 +296,17 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     perturbed as in `generate_ensemble`.
     """
     states, times = np.asarray(states, dtype=float), np.asarray(times, dtype=float)
+    steps = np.diff(times)
     if states.shape[0] != times.size:               # extra states would be ignored silently
         raise ValueError(f'{states.shape[0]} states for {times.size} times')
-    if not (tau >= 0 and np.all(np.diff(times) > 0)):
+    if not (tau >= 0 and np.all(steps > 0)):
         raise ValueError('tau must be non-negative and the times strictly increasing')
+    make = _ensemble_maker(states, sampler.variance, transform, log_center)
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))
     E = sampler.sample(n_members, rng=rng)
-    out[0] = _perturb(states[0], E, sampler.variance, transform, log_center)
-    for k, dt in enumerate(np.diff(times), start=1):
+    out[0] = make(0, E)
+    for k, dt in enumerate(steps, start=1):
         E = ar1_step(E, sampler.sample(n_members, rng=rng), dt=dt, tau=tau)
-        out[k] = _perturb(states[k], E, sampler.variance, transform, log_center)
+        out[k] = make(k, E)
     return out
