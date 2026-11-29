@@ -1,0 +1,590 @@
+{
+  "environment": {
+    "timestamp_utc": "2026-11-29T17:00:45+00:00",
+    "python": "3.12.4",
+    "implementation": "CPython",
+    "os": "Darwin 23.0.0",
+    "machine": "arm64",
+    "cpu": "Apple M1 Pro",
+    "logical_cpus": 8,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "ensemble_da": "0.2.0",
+    "blas": {
+      "numpy": {
+        "blas": {
+          "name": "accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "accelerate",
+          "version": "unknown"
+        }
+      },
+      "scipy": {
+        "blas": {
+          "name": "Accelerate",
+          "version": "unknown"
+        },
+        "lapack": {
+          "name": "Accelerate",
+          "version": "unknown"
+        }
+      },
+      "threadpoolctl": "not installed"
+    },
+    "thread_env": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "VECLIB_MAXIMUM_THREADS": "1",
+      "BLIS_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1"
+    },
+    "git_commit": "47f6221100ab88336ddec1be2ad13d3ee508f65c"
+  },
+  "protocol": {
+    "dense": "Gaussian correlation, length 0.05 on n points of [0, 1], std 1 (from_coordinates)",
+    "grids": "unit spacing, std 1; correlation lengths in grid steps as labelled",
+    "trajectory": "AR(1) perturbations, tau 0.3, T dates on [0, 1]",
+    "variance_ratio": "mean of e^2 over the sample / mean target variance (statistical, about 1)",
+    "peak_bytes": "tracemalloc peak during one call (NumPy allocations), output included",
+    "seed": 0,
+    "threads": 1,
+    "repeats": 10,
+    "warmup": 1,
+    "timer": "time.perf_counter; prepare and sample interleaved; each sample averages calls lasting >= 5 ms; garbage collector disabled while timing"
+  },
+  "results": [
+    {
+      "config": "dense",
+      "n": 100,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 100,
+      "timings": {
+        "prepare": {
+          "median_s": 0.0007523854364990257,
+          "p25_s": 0.000750628905279882,
+          "p75_s": 0.0007594935009365145,
+          "min_s": 0.0007311667486646911,
+          "max_s": 0.0008153332491929177,
+          "repeats": 10,
+          "calls_per_sample": 8,
+          "cpu_wall_ratio": 0.9963600620251084
+        },
+        "sample": {
+          "median_s": 5.363785544432176e-05,
+          "p25_s": 5.340633200034972e-05,
+          "p75_s": 5.41507167497457e-05,
+          "min_s": 5.256770316464099e-05,
+          "max_s": 5.466048435209814e-05,
+          "repeats": 10,
+          "calls_per_sample": 128,
+          "cpu_wall_ratio": 0.9976832440720821
+        }
+      },
+      "peak_bytes": {
+        "prepare": 414014,
+        "sample": 121864
+      },
+      "output_bytes": 40000,
+      "variance_ratio": 0.9957952066326493,
+      "factor_rel_error": 1.9886420763285135e-15
+    },
+    {
+      "config": "dense",
+      "n": 1000,
+      "M": 20,
+      "T": null,
+      "noise_per_member": 1000,
+      "timings": {
+        "prepare": {
+          "median_s": 0.11738872950081713,
+          "p25_s": 0.11719403125243844,
+          "p75_s": 0.12157612524970318,
+          "min_s": 0.11637604200222995,
+          "max_s": 0.1273430000001099,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9973170621159995
+        },
+        "sample": {
+          "median_s": 0.0007685546879656613,
+          "p25_s": 0.0007407031562252087,
+          "p75_s": 0.000831041719266068,
+          "min_s": 0.0007246041241160128,
+          "max_s": 0.0009248646256310167,
+          "repeats": 10,
+          "calls_per_sample": 8,
+          "cpu_wall_ratio": 0.9969093232425299
+        }
+      },
+      "peak_bytes": {
+        "prepare": 40113602,
+        "sample": 481816
+      },
+      "output_bytes": 160000,
+      "variance_ratio": 0.9403214721698446,
+      "factor_rel_error": 1.954335637134134e-15
+    },
+    {
+      "config": "dense",
+      "n": 1000,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 1000,
+      "timings": {
+        "prepare": {
+          "median_s": 0.11783745800494216,
+          "p25_s": 0.11713083400172764,
+          "p75_s": 0.1185234997428779,
+          "min_s": 0.11695691700151656,
+          "max_s": 0.1299073749978561,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9959224081634448
+        },
+        "sample": {
+          "median_s": 0.0014053957493160851,
+          "p25_s": 0.001331294189185428,
+          "p75_s": 0.0014681303146062419,
+          "min_s": 0.001292145752813667,
+          "max_s": 0.001669322999077849,
+          "repeats": 10,
+          "calls_per_sample": 4,
+          "cpu_wall_ratio": 0.9990716153038791
+        }
+      },
+      "peak_bytes": {
+        "prepare": 40113602,
+        "sample": 1201816
+      },
+      "output_bytes": 400000,
+      "variance_ratio": 0.9730785802008876,
+      "factor_rel_error": 1.954335637134134e-15
+    },
+    {
+      "config": "dense",
+      "n": 1000,
+      "M": 100,
+      "T": null,
+      "noise_per_member": 1000,
+      "timings": {
+        "prepare": {
+          "median_s": 0.11707087449758546,
+          "p25_s": 0.1169168955020723,
+          "p75_s": 0.11739908375238883,
+          "min_s": 0.11570174999360461,
+          "max_s": 0.11881608299154323,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9970400075487216
+        },
+        "sample": {
+          "median_s": 0.00239384375163354,
+          "p25_s": 0.0022276899999269517,
+          "p75_s": 0.0024388879355683457,
+          "min_s": 0.0020091562473680824,
+          "max_s": 0.0025140104989986867,
+          "repeats": 10,
+          "calls_per_sample": 4,
+          "cpu_wall_ratio": 0.9969580366025352
+        }
+      },
+      "peak_bytes": {
+        "prepare": 40113602,
+        "sample": 2401816
+      },
+      "output_bytes": 800000,
+      "variance_ratio": 0.9915390529305195,
+      "factor_rel_error": 1.954335637134134e-15
+    },
+    {
+      "config": "dense",
+      "n": 2000,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 2000,
+      "timings": {
+        "prepare": {
+          "median_s": 1.01866137500474,
+          "p25_s": 1.0154995514931215,
+          "p75_s": 1.0215923852556443,
+          "min_s": 1.011503208996146,
+          "max_s": 1.026227457987261,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9964721345995438
+        },
+        "sample": {
+          "median_s": 0.004860718752752291,
+          "p25_s": 0.004811885750314104,
+          "p75_s": 0.004923437627439853,
+          "min_s": 0.004536895998171531,
+          "max_s": 0.005253541501588188,
+          "repeats": 10,
+          "calls_per_sample": 2,
+          "cpu_wall_ratio": 0.9967168000129534
+        }
+      },
+      "peak_bytes": {
+        "prepare": 160225602,
+        "sample": 2401816
+      },
+      "output_bytes": 800000,
+      "variance_ratio": 0.9104349487687046,
+      "factor_rel_error": 1.9583350506978677e-15
+    },
+    {
+      "config": "low-rank factor r=50",
+      "n": 1000,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 50,
+      "timings": {
+        "prepare": {
+          "median_s": 2.480241016655782e-05,
+          "p25_s": 2.467338086376003e-05,
+          "p75_s": 2.4933837920571023e-05,
+          "min_s": 2.4549480485802633e-05,
+          "max_s": 2.4985515665321145e-05,
+          "repeats": 10,
+          "calls_per_sample": 256,
+          "cpu_wall_ratio": 0.9960724878702808
+        },
+        "sample": {
+          "median_s": 0.00014833560931037937,
+          "p25_s": 0.00014445198451085162,
+          "p75_s": 0.0001558743516056893,
+          "min_s": 0.00012285612501727883,
+          "max_s": 0.00016606250005679613,
+          "repeats": 10,
+          "calls_per_sample": 64,
+          "cpu_wall_ratio": 0.9989724453191099
+        }
+      },
+      "peak_bytes": {
+        "prepare": 409601,
+        "sample": 821816
+      },
+      "output_bytes": 400000,
+      "variance_ratio": 1.0043903577751898
+    },
+    {
+      "config": "independent",
+      "n": 1000,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 1000,
+      "timings": {
+        "prepare": {
+          "median_s": 2.407689331462848e-06,
+          "p25_s": 2.4041645501071685e-06,
+          "p75_s": 2.409688169002777e-06,
+          "min_s": 2.3882243631589972e-06,
+          "max_s": 2.418467040854466e-06,
+          "repeats": 10,
+          "calls_per_sample": 4096,
+          "cpu_wall_ratio": 0.9976678670086754
+        },
+        "sample": {
+          "median_s": 0.0004880025935563026,
+          "p25_s": 0.0004717701717709133,
+          "p75_s": 0.0004955722811246233,
+          "min_s": 0.00043655206263792934,
+          "max_s": 0.0005365286242522416,
+          "repeats": 10,
+          "calls_per_sample": 16,
+          "cpu_wall_ratio": 0.997427307277159
+        }
+      },
+      "peak_bytes": {
+        "prepare": 16761,
+        "sample": 1266568
+      },
+      "output_bytes": 400000,
+      "variance_ratio": 1.0028279089850778
+    },
+    {
+      "config": "fft 1-D L=50",
+      "n": 100000,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 200000,
+      "timings": {
+        "prepare": {
+          "median_s": 0.005076968747744104,
+          "p25_s": 0.004977072994734044,
+          "p75_s": 0.00528423424839275,
+          "min_s": 0.004541104004601948,
+          "max_s": 0.005887749997782521,
+          "repeats": 10,
+          "calls_per_sample": 2,
+          "cpu_wall_ratio": 0.9970593943634994
+        },
+        "sample": {
+          "median_s": 0.23965520799538353,
+          "p25_s": 0.23862922874832293,
+          "p75_s": 0.24095384374231799,
+          "min_s": 0.23781733300711494,
+          "max_s": 0.24159416600014083,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.996996436257915
+        }
+      },
+      "peak_bytes": {
+        "prepare": 6404057,
+        "sample": 280135688
+      },
+      "output_bytes": 40000000,
+      "variance_ratio": 0.9901713275621816
+    },
+    {
+      "config": "fft 2-D L=10",
+      "n": 65536,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 262144,
+      "timings": {
+        "prepare": {
+          "median_s": 8.964648441178724e-05,
+          "p25_s": 8.767870701831271e-05,
+          "p75_s": 9.348079299797973e-05,
+          "min_s": 8.527800014235254e-05,
+          "max_s": 9.602539057596005e-05,
+          "repeats": 10,
+          "calls_per_sample": 64,
+          "cpu_wall_ratio": 0.9972077556005154
+        },
+        "sample": {
+          "median_s": 0.3136638540017884,
+          "p25_s": 0.312156552750821,
+          "p75_s": 0.31563760400240426,
+          "min_s": 0.3114671249932144,
+          "max_s": 0.3173643330082996,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9968759444732314
+        }
+      },
+      "peak_bytes": {
+        "prepare": 534389,
+        "sample": 341740656
+      },
+      "output_bytes": 26214400,
+      "variance_ratio": 0.9934912678682432
+    },
+    {
+      "config": "fft 2-D periodic L=10",
+      "n": 65536,
+      "M": 50,
+      "T": null,
+      "noise_per_member": 65536,
+      "timings": {
+        "prepare": {
+          "median_s": 0.00012137011731283565,
+          "p25_s": 0.00011866634366697326,
+          "p75_s": 0.00012492691797660882,
+          "min_s": 0.00011695378111653554,
+          "max_s": 0.00012906574988846842,
+          "repeats": 10,
+          "calls_per_sample": 64,
+          "cpu_wall_ratio": 0.9973102641474372
+        },
+        "sample": {
+          "median_s": 0.08799822899891296,
+          "p25_s": 0.08775472924753558,
+          "p75_s": 0.0890044482475787,
+          "min_s": 0.08748562500113621,
+          "max_s": 0.09094195799843874,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9970265310875752
+        }
+      },
+      "peak_bytes": {
+        "prepare": 531153,
+        "sample": 131617200
+      },
+      "output_bytes": 26214400,
+      "variance_ratio": 1.007357954844754
+    },
+    {
+      "config": "fft 3-D L=4",
+      "n": 131072,
+      "M": 20,
+      "T": null,
+      "noise_per_member": 1000188,
+      "timings": {
+        "prepare": {
+          "median_s": 0.00013280306245633255,
+          "p25_s": 0.00012928189062222373,
+          "p75_s": 0.00013452116019152527,
+          "min_s": 0.00011968815624641138,
+          "max_s": 0.00014099350005380984,
+          "repeats": 10,
+          "calls_per_sample": 64,
+          "cpu_wall_ratio": 0.9967503806961449
+        },
+        "sample": {
+          "median_s": 0.5143529585038777,
+          "p25_s": 0.5114065525049227,
+          "p75_s": 0.5169958337537537,
+          "min_s": 0.5092687089927495,
+          "max_s": 0.5200934169988614,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9968385643910399
+        }
+      },
+      "peak_bytes": {
+        "prepare": 1053249,
+        "sample": 409272976
+      },
+      "output_bytes": 20971520,
+      "variance_ratio": 0.9980010562943449
+    },
+    {
+      "config": "fft 2-D long L=500",
+      "n": 16384,
+      "M": 4,
+      "T": null,
+      "noise_per_member": 37515625,
+      "timings": {
+        "prepare": {
+          "median_s": 0.0006510286248158081,
+          "p25_s": 0.0006096431566220417,
+          "p75_s": 0.0006744400307070464,
+          "min_s": 0.0005220884995651431,
+          "max_s": 0.0007443801259796601,
+          "repeats": 10,
+          "calls_per_sample": 8,
+          "cpu_wall_ratio": 0.9990332793954866
+        },
+        "sample": {
+          "median_s": 5.549211812503927,
+          "p25_s": 5.495479052005976,
+          "p75_s": 5.560310573004244,
+          "min_s": 5.440944000001764,
+          "max_s": 5.618347208001069,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9964594277535765
+        }
+      },
+      "peak_bytes": {
+        "prepare": 246812,
+        "sample": 901098480
+      },
+      "output_bytes": 524288,
+      "variance_ratio": 1.3288805073258698
+    },
+    {
+      "config": "trajectory",
+      "n": 4096,
+      "M": 50,
+      "T": 8,
+      "noise_per_member": 8192,
+      "timings": {
+        "prepare": {
+          "median_s": 0.00036603384387490223,
+          "p25_s": 0.0003208346249721217,
+          "p75_s": 0.00038843162519697216,
+          "min_s": 0.00020825518731726333,
+          "max_s": 0.0004756848757097032,
+          "repeats": 10,
+          "calls_per_sample": 16,
+          "cpu_wall_ratio": 0.9967777816901506
+        },
+        "sample": {
+          "median_s": 0.10274852049769834,
+          "p25_s": 0.10156240649303072,
+          "p75_s": 0.10498541700144415,
+          "min_s": 0.09893399999418762,
+          "max_s": 0.10840779099089559,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9963160761123084
+        }
+      },
+      "peak_bytes": {
+        "prepare": 263964,
+        "sample": 27857016
+      },
+      "output_bytes": 13107200,
+      "variance_ratio": 0.98881463069245
+    },
+    {
+      "config": "trajectory",
+      "n": 4096,
+      "M": 50,
+      "T": 32,
+      "noise_per_member": 8192,
+      "timings": {
+        "prepare": {
+          "median_s": 0.00027061751552537316,
+          "p25_s": 0.00024154085167538142,
+          "p75_s": 0.0003311129491976317,
+          "min_s": 0.00019712695302587235,
+          "max_s": 0.00038021615614525217,
+          "repeats": 10,
+          "calls_per_sample": 64,
+          "cpu_wall_ratio": 0.9969269201890953
+        },
+        "sample": {
+          "median_s": 0.3559588749994873,
+          "p25_s": 0.351354333000927,
+          "p75_s": 0.3704925517558877,
+          "min_s": 0.33682704099919647,
+          "max_s": 0.37287887500133365,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9967256277947356
+        }
+      },
+      "peak_bytes": {
+        "prepare": 263560,
+        "sample": 106507608
+      },
+      "output_bytes": 52428800,
+      "variance_ratio": 0.9895963393790016
+    },
+    {
+      "config": "trajectory",
+      "n": 4096,
+      "M": 50,
+      "T": 100,
+      "noise_per_member": 8192,
+      "timings": {
+        "prepare": {
+          "median_s": 0.0004916966249766119,
+          "p25_s": 0.0003375469061666081,
+          "p75_s": 0.0005340722657365404,
+          "min_s": 0.00017389843742421363,
+          "max_s": 0.0006597968749701977,
+          "repeats": 10,
+          "calls_per_sample": 16,
+          "cpu_wall_ratio": 0.9993302441519503
+        },
+        "sample": {
+          "median_s": 1.2070292084972607,
+          "p25_s": 1.197969177246705,
+          "p75_s": 1.2181064587530273,
+          "min_s": 1.1810199580068002,
+          "max_s": 1.2358447500009788,
+          "repeats": 10,
+          "calls_per_sample": 1,
+          "cpu_wall_ratio": 0.9966267249541402
+        }
+      },
+      "peak_bytes": {
+        "prepare": 263560,
+        "sample": 329351416
+      },
+      "output_bytes": 163840000,
+      "variance_ratio": 1.001730395737526
+    }
+  ]
+}
