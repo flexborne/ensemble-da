@@ -6,7 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 import pytest
-from scipy.linalg import block_diag
+from references import LINEAR, exact_posteriors, linear_posteriors
 
 from ensemble_da import (GaussianSampler, Localization, Observations, analysis_update, ar1_step, assimilate,
                          estimate_covariance, perturbed_observations, run_cycle, run_sequential)
@@ -107,34 +107,6 @@ def test_one_observation_is_counted_once():
     assert abs(out.filtered[0.0].var(ddof=1) - X0.var(ddof=1)) < 1e-12        # the filter at t = 0 saw nothing
 
 
-def exact_posteriors(transitions, noises, m0, P0, times, obs, lag):
-    """Exact Gaussian reference, independent of the package: the joint prior of the whole trajectory
-    of x_k = A_k x_{k-1} + w_k, w_k ~ N(0, Q_k), conditioned for each time t on every observation up to
-    t + lag. Returns {t: (mean, covariance)} of the state at t."""
-    T, n = len(times), len(m0)
-    mean, cov = np.zeros(T * n), np.zeros((T * n, T * n))
-    mean[:n], cov[:n, :n] = m0, P0
-    for k in range(1, T):
-        b, p, A = slice(k * n, (k + 1) * n), slice((k - 1) * n, k * n), transitions[k - 1]
-        mean[b] = A @ mean[p]
-        cov[b, :k * n] = A @ cov[p, :k * n]
-        cov[:k * n, b] = cov[b, :k * n].T
-        cov[b, b] = A @ cov[p, p] @ A.T + noises[k - 1]
-    out = {}
-    for j, t in enumerate(times):
-        used = [k for k, s in enumerate(times) if s in obs and s - t <= lag]
-        rows = [k * n + i for k in used for i in obs[times[k]].indices]
-        mu, P = mean, cov
-        if rows:
-            y = np.concatenate([obs[times[k]].values for k in used])
-            R = block_diag(*(obs[times[k]].covariance for k in used))
-            K = np.linalg.solve(cov[np.ix_(rows, rows)] + R, cov[rows]).T
-            mu, P = mean + K @ (y - mean[rows]), cov - K @ cov[rows]
-        b = slice(j * n, (j + 1) * n)
-        out[t] = mu[b], P[b, b], cov[b, b]
-    return out
-
-
 def assert_converged(X, mu, P, prior):
     M = X.shape[1]
     assert np.all(np.abs(X.mean(axis=1) - mu) < 6 * np.sqrt(np.diag(prior) / M))
@@ -142,23 +114,18 @@ def assert_converged(X, mu, P, prior):
 
 
 def test_linear_gaussian_model_converges_to_the_exact_posterior():
-    times = [0.0, 0.3, 0.5, 1.0, 1.2]
-    A = np.array([[0.95, 0.3], [-0.1, 0.9]])
-    Q = np.array([[0.05, 0.01], [0.01, 0.08]])
-    m0, P0 = np.array([1.0, -0.5]), np.array([[1.0, 0.3], [0.3, 0.5]])
-    obs = {0.0: Observations([0.8], [1], [[0.2]]), 0.3: Observations([1.3], [0], [[0.1]]),
-           1.0: Observations([0.4, 0.2], [0, 1], [[0.3, 0.05], [0.05, 0.2]]), 1.2: Observations([0.1], [1], [[0.1]])}
-    M = 20_000
-    X0 = m0[:, None] + np.linalg.cholesky(P0) @ np.random.default_rng(8).standard_normal((2, M))
-    LQ = np.linalg.cholesky(Q)
+    m, M = LINEAR, 20_000
+    obs = {t: Observations(*o) for t, o in m['observations'].items()}
+    X0 = m['m0'][:, None] + np.linalg.cholesky(m['P0']) @ np.random.default_rng(8).standard_normal((2, M))
+    LQ = np.linalg.cholesky(m['Q'])
     noise = np.random.default_rng(9)
 
     def model(X, t0, t1):
-        return A @ X + LQ @ noise.standard_normal(X.shape)
+        return m['A'] @ X + LQ @ noise.standard_normal(X.shape)
 
     for lag in (0.0, 0.25, np.inf):
-        out = run_sequential(model, X0, times, obs, lag=lag, rng=10)
-        for t, (mu, P, prior) in exact_posteriors([A] * 4, [Q] * 4, m0, P0, times, obs, lag).items():
+        out = run_sequential(model, X0, m['times'], obs, lag=lag, rng=10)
+        for t, (mu, P, prior) in linear_posteriors(lag).items():
             assert_converged(out.smoothed[t], mu, P, prior)
 
 
@@ -193,7 +160,8 @@ def test_time_correlated_model_error_in_an_augmented_state():
 
     for lag in (0.0, np.inf):
         out = run_sequential(model, Z0, times, obs, lag=lag, rng=16)
-        for t, (mu, P, prior) in exact_posteriors(transitions, noises, m0, P0, times, obs, lag).items():
+        raw = {t: (o.values, o.indices, o.covariance) for t, o in obs.items()}
+        for t, (mu, P, prior) in exact_posteriors(transitions, noises, m0, P0, times, raw, lag).items():
             assert_converged(out.smoothed[t], mu, P, prior)
     late = out.smoothed[times[-1]]
     assert abs(late[2].mean() - m0[2]) > 0.05 and late[2].var() < 0.5 * P0[2, 2]    # theta learned

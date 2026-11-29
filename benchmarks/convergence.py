@@ -24,24 +24,15 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.linalg import block_diag
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from environment import environment  # noqa: E402
+from references import LINEAR, gaussian_kernel, grid_points, linear_posteriors  # noqa: E402
 
 from ensemble_da import GaussianSampler, Observations, generate_trajectory, run_sequential  # noqa: E402
 
 M_GENERATION = (20, 50, 100, 200, 500, 1000)
 M_ASSIMILATION = (20, 50, 100, 200, 500, 1000, 2000)
-
-
-def kernel(points, length):
-    x = np.atleast_2d(np.asarray(points, dtype=float).T).T / np.asarray(length, dtype=float)
-    return np.exp(-((x[:, None, :] - x[None, :, :]) ** 2).sum(axis=-1))
-
-
-def grid(shape):
-    return np.stack(np.meshgrid(*[np.arange(n, dtype=float) for n in shape], indexing='ij'), -1).reshape(-1, len(shape))
 
 
 def _draws(sampler):
@@ -64,13 +55,13 @@ def generation_cases():
     scattered = GaussianSampler.from_coordinates(pts, std=std, correlation_length=2.0)
     line = GaussianSampler.from_grid(30, std=1.0, spacing=1.0, correlation_length=4.0)
     return {
-        'grid, FFT axes (16 x 12, L = 3, 1.5)': (_draws(fft_grid), kernel(grid((16, 12)), (3.0, 1.5))),
+        'grid, FFT axes (16 x 12, L = 3, 1.5)': (_draws(fft_grid), gaussian_kernel(grid_points((16, 12)), (3.0, 1.5))),
         'grid, harmonics-factor axes (50 x 40, L = 15, 12)': (_draws(factor_grid),
-                                                             kernel(grid((50, 40)), (15.0, 12.0))),
-        'scattered coordinates (60 points)': (_draws(scattered), std[:, None] * kernel(pts, 2.0) * std[None, :]),
+                                                             gaussian_kernel(grid_points((50, 40)), (15.0, 12.0))),
+        'scattered coordinates (60 points)': (_draws(scattered), gaussian_kernel(pts, 2.0, std)),
         'AR(1) trajectory (4 dates x 30 points)': (
             _trajectory_draws(line, times, tau),
-            np.kron(np.exp(-np.abs(np.subtract.outer(times, times)) / tau), kernel(np.arange(30.0), 4.0))),
+            np.kron(np.exp(-np.abs(np.subtract.outer(times, times)) / tau), gaussian_kernel(np.arange(30.0), 4.0))),
     }
 
 
@@ -94,52 +85,21 @@ def generation(repeats, rng):
     return out
 
 
-# linear Gaussian model of tests/test_sequential.py
-TIMES = [0.0, 0.3, 0.5, 1.0, 1.2]
-A = np.array([[0.95, 0.3], [-0.1, 0.9]])
-Q = np.array([[0.05, 0.01], [0.01, 0.08]])
-M0, P0 = np.array([1.0, -0.5]), np.array([[1.0, 0.3], [0.3, 0.5]])
-OBS = {0.0: Observations([0.8], [1], [[0.2]]), 0.3: Observations([1.3], [0], [[0.1]]),
-       1.0: Observations([0.4, 0.2], [0, 1], [[0.3, 0.05], [0.05, 0.2]]), 1.2: Observations([0.1], [1], [[0.1]])}
-
-
-def exact(lag):
-    """{t: (mean, covariance)} of the state at t given the observations up to t + lag."""
-    T, n = len(TIMES), 2
-    mean, cov = np.zeros(T * n), np.zeros((T * n, T * n))
-    mean[:n], cov[:n, :n] = M0, P0
-    for k in range(1, T):
-        b, p = slice(k * n, (k + 1) * n), slice((k - 1) * n, k * n)
-        mean[b] = A @ mean[p]
-        cov[b, :k * n] = A @ cov[p, :k * n]
-        cov[:k * n, b] = cov[b, :k * n].T
-        cov[b, b] = A @ cov[p, p] @ A.T + Q
-    out = {}
-    for j, t in enumerate(TIMES):
-        used = [k for k, s in enumerate(TIMES) if s in OBS and s - t <= lag]
-        rows = [k * n + i for k in used for i in OBS[TIMES[k]].indices]
-        y = np.concatenate([OBS[TIMES[k]].values for k in used])
-        R = block_diag(*(OBS[TIMES[k]].covariance for k in used))
-        K = np.linalg.solve(cov[np.ix_(rows, rows)] + R, cov[rows]).T
-        mu, P = mean + K @ (y - mean[rows]), cov - K @ cov[rows]
-        out[t] = mu[j * n:(j + 1) * n], P[j * n:(j + 1) * n, j * n:(j + 1) * n]
-    return out
-
-
 def _model(LQ, noise):
-    return lambda X, t0, t1: A @ X + LQ @ noise.standard_normal(X.shape)
+    return lambda X, t0, t1: LINEAR['A'] @ X + LQ @ noise.standard_normal(X.shape)
 
 
 def assimilation(repeats, rng):
-    out, LQ, L0 = [], np.linalg.cholesky(Q), np.linalg.cholesky(P0)
+    out, LQ, L0 = [], np.linalg.cholesky(LINEAR['Q']), np.linalg.cholesky(LINEAR['P0'])
+    obs = {t: Observations(*o) for t, o in LINEAR['observations'].items()}
     for lag in (0.0, np.inf):
-        reference = exact(lag)
+        reference = {t: (mu, P) for t, (mu, P, _) in linear_posteriors(lag).items()}
         for M in M_ASSIMILATION:
             em, ec = [], []
             for _ in range(repeats):
-                X0 = M0[:, None] + L0 @ rng.standard_normal((2, M))
+                X0 = LINEAR['m0'][:, None] + L0 @ rng.standard_normal((2, M))
                 model = _model(LQ, np.random.default_rng(rng.integers(2 ** 63)))
-                res = run_sequential(model, X0, TIMES, OBS, lag=lag, rng=rng.integers(2 ** 63))
+                res = run_sequential(model, X0, LINEAR['times'], obs, lag=lag, rng=rng.integers(2 ** 63))
                 em.append(np.mean([np.sum((res.smoothed[t].mean(axis=1) - mu) ** 2)
                                    for t, (mu, _) in reference.items()]))
                 ec.append(np.mean([np.sum((np.cov(res.smoothed[t]) - P) ** 2) for t, (_, P) in reference.items()]))
