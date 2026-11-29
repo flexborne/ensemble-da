@@ -256,3 +256,10 @@ def test_lag_zero_is_the_filter_for_times_one_ulp_apart():
     out = run_sequential(lambda X, a, b: X, initial(), t, {t[1]: Observations([0.3], [2], [[0.1]])}, lag=0.0, rng=17)
     np.testing.assert_array_equal(out.smoothed[t[0]], out.filtered[t[0]])
     np.testing.assert_array_equal(out.smoothed[t[0]], out.forecasts[t[0]])        # nothing reached t0
+
+
+
+def test_one_member_cannot_be_analysed():
+    with pytest.raises(ValueError, match='at least 2 members'):
+        run_sequential(forecast, initial()[:, :1], TIMES, observations())
+    assert run_sequential(forecast, initial()[:, :1], TIMES, {}).forecasts[TIMES[-1]].shape == (N, 1)   # free run

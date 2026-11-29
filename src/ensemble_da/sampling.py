@@ -20,9 +20,6 @@ from .transform import check_transform, to_log
 LOG_CENTERS = ('median', 'mean')
 EPS = np.finfo(float).eps
 DECAY = sqrt(log1p(2 / EPS))  # about 6.06: Gaussian tails beyond it sum below eps, 2 e^-D^2 / (1 - e^-D^2) = eps
-MAX_WORK_VALUES = 2 ** 26   # limit of the white-noise array: values per block of members, and the default
-                            # largest grid noise per member (512 MiB of float64); output and FFT temporaries
-                            # come on top of it
 
 
 def _std(std, size=None) -> np.ndarray:
@@ -81,20 +78,26 @@ def _covariance_factor(covariance) -> np.ndarray:
     if np.any(B[s == 0] != 0):
         raise ValueError('covariance is not positive semi-definite (a zero variance with non-zero covariances)')
     inv = np.divide(1.0, s, out=np.zeros_like(s), where=s > 0)
-    return s[:, None] * _correlation_factor(B * np.outer(inv, inv))
+    return s[:, None] * _correlation_factor((B * inv[:, None]) * inv[None, :])   # no overflow of inv inv^T
 
 
 def _periodic_spectrum(P, spacing, length) -> np.ndarray:
-    """Eigenvalues 0..P//2 (the rest mirror them) of the unit-variance periodized Gaussian on P points of
+    """Eigenvalues 0, 1, ... (the rest mirror them) of the unit-variance periodized Gaussian on P points of
     period P * spacing, summed directly (Poisson): w_q = sum_m exp(-(pi s (q/P + m))^2), s = L / spacing,
-    normalized so the variance is 1 - non-negative by construction. For s <= 1/DECAY the correlations
-    between distinct points sum below eps: the identity's spectrum."""
+    normalized so the variance is 1 - non-negative by construction. Only harmonics q <= DECAY P / (pi s) + 1
+    are returned (at most P//2 + 1 values): beyond them the weights are below eps, and a long correlation on
+    a huge embedding needs only a few. For s <= 1/DECAY the correlations between distinct points sum below
+    eps: the identity's spectrum."""
     s = length / spacing
     if P == 1 or s <= 1 / DECAY:
         return np.ones(P // 2 + 1)
-    q, terms = fft.fftfreq(P), ceil(0.5 + DECAY / (np.pi * s))
+    q = np.arange(min(P // 2, ceil(DECAY * P / (np.pi * s)) + 1) + 1) / P
+    terms = ceil(0.5 + DECAY / (np.pi * s))
     w = sum(np.exp(-((np.pi * s * (q + m)) ** 2)) for m in range(-terms, terms + 1))
-    return (w * (P / w.sum()))[:P // 2 + 1]
+    weight = np.where(np.arange(w.size) == 0, 1.0, 2.0)          # harmonics 0 < q < P/2 appear twice
+    if P % 2 == 0 and w.size == P // 2 + 1:
+        weight[-1] = 1.0                                          # the Nyquist harmonic once
+    return w * (P / (weight @ w))
 
 
 def _leading_harmonics(P, lam):
@@ -122,28 +125,29 @@ def _harmonics_factor(n, P, lam, K) -> np.ndarray:
 
 
 def _axis_plan(n, spacing, length, periodic):
-    """(white-noise points, factor or None) of one grid axis: the circulant square root of the periodized
-    kernel, on the circle itself for a periodic axis, otherwise on P >= n - 1 + DECAY L/h points (the
-    nearest image then lies DECAY correlation lengths from every pair of grid points, so each element is
-    within eps of the open-axis kernel). It is applied by FFT, or as the equivalent factor of its leading
-    harmonics when that takes fewer operations (n r <= P log2 P; long correlations concentrate the spectrum
-    in a few harmonics)."""
+    """(white-noise points, P, spectrum, K) of one grid axis, without allocating anything of size P: the
+    circulant square root of the periodized kernel, on the circle itself for a periodic axis, otherwise on
+    P >= n - 1 + DECAY L/h points (the nearest image then lies DECAY correlation lengths from every pair of
+    grid points, so each element is within eps of the open-axis kernel). K is None for the FFT; otherwise
+    the root is applied as the equivalent factor of harmonics 0..K-1, chosen when that takes fewer operations
+    (n r <= P log2 P; long correlations concentrate the spectrum in a few harmonics)."""
     P = n if periodic else fft.next_fast_len(max(n, n - 1 + ceil(DECAY * length / spacing)), real=True)
     lam = _periodic_spectrum(P, spacing, length)
     K, r = _leading_harmonics(P, lam)
-    if r < P and n * r <= P * log2(P):
-        return r, _harmonics_factor(n, P, lam, K)
-    return P, None
+    return (r, P, lam, K) if r < P and n * r <= P * log2(P) else (P, P, lam, None)
 
 
-def _axis_operator(a, d, n, spacing, length, size, factor):
+def _axis_operator(a, d, n, P, lam, K):
     """C_a^(1/2) applied along axis a of an array (members, axis 1, ..., axis d): the factor of the leading
     harmonics, or the circulant square root of the periodized kernel by FFT, cropped back to n points."""
-    if factor is not None:
+    if K is not None:
+        factor = _harmonics_factor(n, P, lam, K)
         return lambda F: np.moveaxis(np.tensordot(factor, F, axes=([1], [a])), 0, a)
-    half = np.sqrt(_periodic_spectrum(size, spacing, length)).reshape((-1,) + (1,) * (d - a))
+    half = np.zeros(P // 2 + 1)
+    half[:lam.size] = np.sqrt(lam)
+    half = half.reshape((-1,) + (1,) * (d - a))
     crop = (slice(None),) * a + (slice(0, n),)
-    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=size, axis=a)[crop]
+    return lambda F: fft.irfft(half * fft.rfft(F, axis=a), n=P, axis=a)[crop]
 
 
 class GaussianSampler:
@@ -170,16 +174,8 @@ class GaussianSampler:
         return self._variance
 
     def sample(self, n_members, *, rng=None) -> np.ndarray:
-        """Perturbations (n, M); rng is a Generator or a seed. Members are drawn in blocks that bound
-        the work memory; each member takes consecutive noise values, so blocks change results only by
-        rounding."""
-        rng = np.random.default_rng(rng)
-        out = np.empty((self.size, n_members))
-        step = max(1, MAX_WORK_VALUES // max(self._noise_size, 1))
-        for start in range(0, n_members, step):
-            stop = min(start + step, n_members)
-            out[:, start:stop] = self._apply(rng.standard_normal((stop - start, self._noise_size)))
-        return out
+        """Perturbations (n, M); rng is a Generator or a seed (each member takes consecutive noise values)."""
+        return self._apply(np.random.default_rng(rng).standard_normal((n_members, self._noise_size)))
 
     @classmethod
     def from_std(cls, std, *, size=None) -> GaussianSampler:
@@ -206,18 +202,16 @@ class GaussianSampler:
         return cls.from_factor(_std(std, C.shape[0])[:, None] * _correlation_factor(C))
 
     @classmethod
-    def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False,
-                  max_points=MAX_WORK_VALUES) -> GaussianSampler:
+    def from_grid(cls, shape, *, std, spacing, correlation_length, periodic=False) -> GaussianSampler:
         """Gaussian correlation exp(-sum_a (d_a / L_a)^2) on a regular grid of any number of axes, sampled axis by
-        axis (C = C_1 x ... x C_d) without forming the grid covariance; each axis reproduces its correlation to
-        within eps per element (plus rounding). One spectral representation, positive semi-definite by
-        construction: the circulant square root of the periodized kernel (periodic axes on the circle itself,
-        open axes on an embedding), applied by FFT or, for spectra concentrated in few harmonics (long
-        correlations), as the equivalent factor of those harmonics when that takes fewer operations.
+        axis (C = C_1 x ... x C_d) without forming the grid covariance; each element of an axis correlation is
+        within a few eps (periodization, dropped harmonics, rounding). One spectral representation, positive
+        semi-definite by construction: the circulant square root of the periodized kernel (periodic axes on the
+        circle itself, open axes on an embedding), applied by FFT or, for spectra concentrated in few harmonics
+        (long correlations), as the equivalent factor of those harmonics when that takes fewer operations.
 
         spacing, correlation_length, periodic: scalars or one value per axis. std: a scalar, an array of the
-        grid shape, or (n,) in C order. Samples are (n, M), n = prod(shape), in C order. The white noise per
-        member (embeddings included) is sized before any allocation and must not exceed max_points.
+        grid shape, or (n,) in C order. Samples are (n, M), n = prod(shape), in C order.
         """
         shape = tuple(map(index, np.atleast_1d(shape)))
         d, n = len(shape), prod(shape)
@@ -225,12 +219,9 @@ class GaussianSampler:
         if not all(np.isfinite(h) and np.isfinite(L) and h > 0 and L > 0 for _, h, L, _ in axes):
             raise ValueError('spacing and correlation_length must be finite and positive')
         plans = [_axis_plan(*axis) for axis in axes]
-        sizes = [size for size, _ in plans]
-        points = prod(sizes)
-        if points > max_points:
-            raise ValueError(f'the grid needs {points} white-noise points per member (max_points = {max_points})')
-        operators = [_axis_operator(a, d, k, h, L, *plan)
-                     for a, ((k, h, L, _), plan) in enumerate(zip(axes, plans), start=1)]
+        sizes = [plan[0] for plan in plans]
+        operators = [_axis_operator(a, d, axis[0], *plan[1:])
+                     for a, (axis, plan) in enumerate(zip(axes, plans), start=1)]
         s = _std(std, n)
 
         def apply(Z):
@@ -239,7 +230,7 @@ class GaussianSampler:
                 F = operator(F)
             return F.reshape(Z.shape[0], n).T * s[:, None]
 
-        return cls(apply, points, s ** 2)
+        return cls(apply, prod(sizes), s ** 2)
 
 
 def _ensemble_maker(states, variance, transform, log_center):
@@ -299,8 +290,8 @@ def generate_trajectory(states, times, n_members, *, sampler, tau, transform='no
     steps = np.diff(times)
     if states.shape[0] != times.size:               # extra states would be ignored silently
         raise ValueError(f'{states.shape[0]} states for {times.size} times')
-    if not (tau >= 0 and np.all(steps > 0)):
-        raise ValueError('tau must be non-negative and the times strictly increasing')
+    if not (tau >= 0 and np.all(np.isfinite(times)) and np.all(steps > 0)):
+        raise ValueError('tau must be non-negative and the times finite and strictly increasing')
     make = _ensemble_maker(states, sampler.variance, transform, log_center)
     rng = np.random.default_rng(rng)
     out = np.empty((times.size, sampler.size, n_members))

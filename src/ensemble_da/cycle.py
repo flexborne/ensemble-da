@@ -156,6 +156,8 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
     if not lag >= 0:                                  # NaN would never drop a state: a silent full smoother
         raise ValueError(f'lag must be >= 0 (got {lag})')
     times = _check_times(times, observations, minimum=1)
+    if np.shape(initial_ensemble)[1] < 2 and any(o.values.size for o in observations.values()):
+        raise ValueError('the analysis needs at least 2 members (a sample covariance)')
     to_space, from_space = (to_log, np.exp) if transform == 'log' else (lambda X: np.array(X, dtype=float), np.copy)
     rng = np.random.default_rng(rng)
     result = SequentialResult()

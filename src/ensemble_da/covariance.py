@@ -27,6 +27,8 @@ def check_symmetric(B, name='covariance') -> np.ndarray:
     Accepted asymmetry: |B_ij - B_ji| <= n eps sqrt(|B_ii B_jj|), the rounding of the two entries relative to
     the scale of their components (so components in very different units are judged alike)."""
     B = np.asarray(B, dtype=float)
+    if not np.all(np.isfinite(B)):                  # eigensolvers and Cholesky do not always report NaN
+        raise ValueError(f'{name} must be finite')
     scale = np.sqrt(np.abs(np.diag(B)))
     if np.any(np.abs(B - B.T) > B.shape[0] * np.finfo(float).eps * np.outer(scale, scale)):
         raise ValueError(f'{name} must be symmetric')

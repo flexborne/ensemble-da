@@ -254,21 +254,14 @@ def test_leading_harmonics_factor(n, ratio, periodic):
 def test_method_choice_by_operation_count():
     """Few harmonics on a short axis: the factor; a long axis whose factor would be large: the FFT."""
     from ensemble_da.sampling import _axis_plan
-    assert _axis_plan(1024, 1.0, 2000.0, False)[1] is not None
-    assert _axis_plan(100_000, 1.0, 50.0, False)[1] is None              # n r = 7.5e8 >> P log2 P
-    assert _axis_plan(1024, 1.0, 1.0, False)[1] is None                  # broad spectrum
-
-
-def test_embedding_size_is_checked_before_allocation():
-    with pytest.raises(ValueError, match='max_points'):                # ~8.1e7 noise points, nothing allocated
-        GaussianSampler.from_grid((9000, 9000), std=1.0, spacing=1.0, correlation_length=1.0)
-    with pytest.raises(ValueError, match='max_points'):
-        GaussianSampler.from_grid(2000, std=1.0, spacing=1.0, correlation_length=10.0, max_points=500)
+    assert _axis_plan(1024, 1.0, 2000.0, False)[3] is not None
+    assert _axis_plan(100_000, 1.0, 50.0, False)[3] is None              # n r = 7.5e8 >> P log2 P
+    assert _axis_plan(1024, 1.0, 1.0, False)[3] is None                  # broad spectrum
 
 
 def test_long_correlation_on_a_multi_axis_grid():
-    """128 x 128 and 1025 x 1025 with L = 1000-2000 steps: embeddings would need ~1e8 points per member; the
-    leading-harmonics factors need a few columns per axis, with no threshold on the axis length."""
+    """128 x 128 and 1025 x 1025 with L = 1000-2000 steps: FFT embeddings would need ~1e8 points per member;
+    the leading-harmonics factors need a few columns per axis, with no threshold on the axis length."""
     for shape, L in (((128, 128), 1000.0), ((1025, 1025), 2000.0)):
         s = GaussianSampler.from_grid(shape, std=1.0, spacing=1.0, correlation_length=L)
         assert s._noise_size < 1000 and s.sample(2, rng=1).shape == (shape[0] * shape[1], 2)
@@ -276,20 +269,11 @@ def test_long_correlation_on_a_multi_axis_grid():
     assert _rel(operator_covariance(small), kernel(grid_points((7, 6), 1.0), 1.0, (1000.0, 2.0))) < 1e-12
 
 
-def test_blocks_of_members_do_not_change_the_sample(monkeypatch):
-    from ensemble_da import sampling
-    s = GaussianSampler.from_grid((6, 5), std=1.0, spacing=1.0, correlation_length=2.0, periodic=(True, False))
-    whole = s.sample(7, rng=21)
-    monkeypatch.setattr(sampling, 'MAX_WORK_VALUES', 1)                    # one member per block
-    np.testing.assert_allclose(s.sample(7, rng=21), whole, rtol=0, atol=1e-14)    # same noise; FFT batching rounds
-
-
 def test_coordinate_axes_and_positive_lengths_are_required():
     with pytest.raises(ValueError, match='correlation lengths'):
         gaussian_covariance(np.arange(4.0), std=1.0, correlation_length=[1.0, 2.0])
     with pytest.raises(ValueError, match='positive'):
         GaussianSampler.from_grid(5, std=1.0, spacing=1.0, correlation_length=0.0)
-
 
 
 def test_standard_deviations_are_owned_and_non_negative():
@@ -313,7 +297,6 @@ def test_ar1_and_trajectory_domains():
         ar1_step(prev, new, dt=-0.1, tau=1.0)
     with pytest.raises(ValueError, match='states for'):
         generate_trajectory(np.zeros((3, 2)), [0.0, 1.0], 4, sampler=GaussianSampler.from_std([1.0, 1.0]), tau=1.0)
-
 
 
 def test_log_normal_in_log_space_and_exact_unperturbed_components():
@@ -345,7 +328,6 @@ def test_parameter_domains():
         gaussian_covariance(np.arange(3.0), std=1.0, correlation_length=-1.0)
 
 
-
 def test_covariance_checks_do_not_depend_on_units():
     with pytest.raises(ValueError, match='negative variance'):
         GaussianSampler.from_covariance(np.diag([1e20, -1.0]))             # -1 is no rounding of 1e20
@@ -373,7 +355,7 @@ def test_automatic_choice_is_exact_on_both_sides_of_the_switch():
     """FFT or leading-harmonics evaluation of the same spectrum: only cost differs, not the covariance."""
     from ensemble_da.sampling import _axis_plan
     n, ratios = 40, np.logspace(0, 2, 200)
-    k = [_axis_plan(n, 1.0, r, False)[1] is not None for r in ratios].index(True)    # first factor ratio
+    k = [_axis_plan(n, 1.0, r, False)[3] is not None for r in ratios].index(True)    # first factor ratio
     for ratio in ratios[k - 1:k + 1]:
         s = GaussianSampler.from_grid(n, std=1.0, spacing=1.0, correlation_length=ratio)
         assert _rel(operator_covariance(s), kernel(np.arange(n, dtype=float), 1.0, ratio)) < 1e-13
@@ -382,9 +364,28 @@ def test_automatic_choice_is_exact_on_both_sides_of_the_switch():
 def test_mixed_factor_and_fft_axes_and_declared_variance():
     from ensemble_da.sampling import _axis_plan
     shape, length = (30, 24), (1.0, 300.0)
-    assert _axis_plan(30, 1.0, 1.0, False)[1] is None and _axis_plan(24, 1.0, 300.0, False)[1] is not None
+    assert _axis_plan(30, 1.0, 1.0, False)[3] is None and _axis_plan(24, 1.0, 300.0, False)[3] is not None
     std = np.linspace(0.5, 2.0, 720)
     s = GaussianSampler.from_grid(shape, std=std, spacing=1.0, correlation_length=length)
     C = operator_covariance(s)
     assert _rel(C, kernel(grid_points(shape, 1.0), std, length)) < 1e-13
     np.testing.assert_allclose(np.diag(C), s.variance, rtol=1e-13)
+
+
+def test_huge_embeddings_are_planned_without_allocating_them():
+    """128 points with L = 1e8 steps: the embedding has ~6e8 points, but only the few significant
+    harmonics are ever computed."""
+    from ensemble_da.sampling import _axis_plan
+    size, P, lam, K = _axis_plan(128, 1.0, 1e8, False)
+    assert P > 5e8 and lam.size < 50 and K is not None and size < 50
+    s = GaussianSampler.from_grid((128, 128), std=1.0, spacing=1.0, correlation_length=1e8)
+    assert s.sample(2, rng=1).shape == (128 * 128, 2)
+
+
+def test_tiny_and_non_finite_covariances():
+    s = GaussianSampler.from_covariance(np.diag([1e-320, 1.0]))          # inv inv^T would overflow
+    np.testing.assert_allclose(operator_covariance(s), np.diag([1e-320, 1.0]), rtol=1e-12, atol=0)
+    with pytest.raises(ValueError, match='finite'):
+        GaussianSampler.from_covariance([[1.0, np.nan], [np.nan, 1.0]])
+    with pytest.raises(ValueError, match='finite'):
+        generate_trajectory(np.zeros((2, 1)), [0.0, np.inf], 2, sampler=GaussianSampler.from_std([1.0]), tau=np.inf)

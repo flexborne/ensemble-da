@@ -1,7 +1,8 @@
 # ensemble-da
 
 Model-independent ensemble Kalman analysis: filter and smoother with distance-based covariance
-localization, for any forecast model that can produce an ensemble.
+localization, for any forecast model — one that produces an ensemble, or one forecast plus a stated
+error model from which the package generates the ensemble.
 
 The package receives a forecast ensemble, observations, an observation operator and observation
 errors, and returns the analysis ensemble with diagnostics. It does not implement a forecast
@@ -135,12 +136,13 @@ X = generate_trajectory(forecast_states, times, 50, sampler=sampler, tau=0.5, tr
 - **Samplers** draw $E = A\,\Xi$, $\Xi \sim N(0, I)$, with covariance $A A^\top$: `from_std`
   (independent), `from_covariance` (any symmetric positive semi-definite matrix), `from_factor`
   (low-rank or multivariate models), `from_coordinates` and `from_grid` (Gaussian correlation
-  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$), each axis
-  within machine epsilon per element of its correlation (plus rounding), by one spectral representation,
-  positive semi-definite by construction: the square root of the periodized kernel's spectrum (periodic axes on
-  the circle itself, open axes on an embedding of n − 1 + 6.06 L/h points), applied by FFT or — when
-  long correlations concentrate the spectrum in a few harmonics — as the equivalent factor of those
-  harmonics, whichever needs less white noise. Nothing is fitted to the sample.
+  $\exp(-\sum_a (d_a/L_a)^2)$). A grid is sampled axis by axis ($C = C_1 \otimes \dots \otimes C_d$) by one
+  spectral representation, positive semi-definite by construction: the square root of the periodized
+  kernel's spectrum (periodic axes on the circle itself, open axes on an embedding of n − 1 + 6.06 L/h
+  points), applied by FFT or — when long correlations concentrate the spectrum in a few harmonics — as
+  the equivalent factor of those harmonics, whichever takes fewer operations. Each element of an axis
+  correlation is within a few machine epsilons: the periodization (≤ ε on open axes), the dropped
+  harmonics (≤ ε) and rounding. Nothing is fitted to the sample.
 - **Log-normal states**: `transform='log'` gives $x_m = c\,e^{e_m}$ with $c$ the median, or
   $c\,e^{e_m - \sigma^2/2}$ with $c$ the mean (`log_center='mean'`); the covariance is that of $\log x$.
 - **Dates**: `generate_trajectory` makes the perturbations an AR(1) process,
@@ -232,7 +234,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
 | `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — sequential cycles with an injected forecast function |
 | `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
 | `reference.py` | `reference_analysis` — independent state-space solver for verification |
-| `cli.py` | `ensemble-da assimilate` |
+| `cli.py` | `ensemble-da assimilate`, `assimilate-window`, `sample`, `sample-trajectory` |
 
 ## Reference
 
