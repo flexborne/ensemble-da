@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import sys
 from pathlib import Path
 
@@ -26,7 +25,7 @@ from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'examples'))
-from environment import environment  # noqa: E402
+from environment import environment, write_json  # noqa: E402
 
 import demo_transport_1d as demo  # noqa: E402
 
@@ -105,9 +104,9 @@ def main(argv=None):
               f"[{c['ci95'][0]:.3f}, {c['ci95'][1]:.3f}]  {c['below_1']}/{c['seeds']}")
     out = Path(args.out)
     settings = {k: {kk: vv if np.isfinite(vv) else str(vv) for kk, vv in v.items()} for k, v in SCENARIOS.items()}
-    out.with_suffix('.json').write_text(json.dumps({'environment': environment(), 'seeds': args.seeds,
-                                                     'scored_times': demo.SCORED, 'scenarios': settings,
-                                                     'summary': summary, 'comparisons': comparisons}, indent=2))
+    write_json(out.with_suffix('.json'), {'environment': environment(), 'seeds': args.seeds,
+                                          'scored_times': demo.SCORED, 'scenarios': settings,
+                                          'summary': summary, 'comparisons': comparisons})
     with open(out.with_suffix('.csv'), 'w', newline='') as fh:
         w = csv.writer(fh)
         w.writerow(['scenario', 'reference', 'metric', 'geometric_mean_ratio', 'ci95_low', 'ci95_high', 'below_1',

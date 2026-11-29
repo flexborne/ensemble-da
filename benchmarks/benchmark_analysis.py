@@ -30,12 +30,11 @@ if __name__ == '__main__':                     # must happen before NumPy loads 
     ARGS = parse_and_pin(__doc__.splitlines()[0], repeats=30, warmup=3)
 
 import csv  # noqa: E402
-import json  # noqa: E402
 
 import numpy as np  # noqa: E402
 
 from baselines import state_space_cholesky  # noqa: E402
-from environment import environment  # noqa: E402
+from environment import environment, write_json  # noqa: E402
 from problems import (CORR_LENGTH, LOCALIZATION_RADIUS, TIME_RADIUS, TIME_STEP, background_covariance,  # noqa: E402
                       make_problem, make_window_problem, window_state_problem)
 
@@ -105,7 +104,7 @@ def main():
                          f'{SAMPLE_SECONDS * 1e3:.0f} ms; garbage collector disabled while timing',
                 'cpu_wall_ratio': 'process CPU time / wall time per sample, about 1 for single-threaded runs'}
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.with_suffix('.json').write_text(json.dumps({'environment': env, 'protocol': protocol, 'results': results}, indent=2))
+    write_json(out.with_suffix('.json'), {'environment': env, 'protocol': protocol, 'results': results})
     with open(out.with_suffix('.csv'), 'w', newline='') as fh:
         w = csv.writer(fh)
         w.writerow(['mode', 'n', 'K', 'N', 'p', 'M', 'stage', 'method', 'median_s', 'p25_s', 'p75_s', 'min_s',

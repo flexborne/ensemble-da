@@ -21,12 +21,11 @@ if __name__ == '__main__':                     # must happen before NumPy loads 
     ARGS = parse_and_pin(__doc__.splitlines()[0], repeats=10, warmup=1)
 
 import csv  # noqa: E402
-import json  # noqa: E402
 import tracemalloc  # noqa: E402
 
 import numpy as np  # noqa: E402
 
-from environment import environment  # noqa: E402
+from environment import environment, write_json  # noqa: E402
 
 from ensemble_da import GaussianSampler, gaussian_covariance, generate_trajectory  # noqa: E402
 
@@ -114,8 +113,7 @@ def main():
                 'timer': 'time.perf_counter; prepare and sample interleaved; each sample averages calls lasting '
                          '>= 5 ms; garbage collector disabled while timing'}
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.with_suffix('.json').write_text(json.dumps({'environment': environment(), 'protocol': protocol,
-                                                     'results': results}, indent=2))
+    write_json(out.with_suffix('.json'), {'environment': environment(), 'protocol': protocol, 'results': results})
     with open(out.with_suffix('.csv'), 'w', newline='') as fh:
         w = csv.writer(fh)
         w.writerow(['config', 'n', 'M', 'T', 'stage', 'median_s', 'p25_s', 'p75_s', 'peak_bytes', 'variance_ratio'])

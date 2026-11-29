@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import csv
 import itertools
-import json
 import sys
 from pathlib import Path
 
@@ -29,7 +28,7 @@ import numpy as np
 from scipy.linalg import block_diag
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from environment import environment  # noqa: E402
+from environment import environment, write_json  # noqa: E402
 from problems import background_covariance, make_problem, make_window_problem  # noqa: E402
 
 from ensemble_da import (analysis_update, assimilate_window, estimate_covariance,  # noqa: E402
@@ -109,8 +108,8 @@ def main(argv=None):
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.with_suffix('.json').write_text(json.dumps(
-        {'environment': environment(), 'summary': summary, 'cases': rows, 'conditioning': conditioning}, indent=2))
+    write_json(out.with_suffix('.json'), {'environment': environment(), 'summary': summary, 'cases': rows,
+                                          'conditioning': conditioning})
     with open(out.with_suffix('.csv'), 'w', newline='') as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()

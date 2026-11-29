@@ -19,14 +19,13 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import sys
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from environment import environment  # noqa: E402
+from environment import environment, write_json  # noqa: E402
 from references import LINEAR, gaussian_kernel, grid_points, linear_posteriors  # noqa: E402
 
 from ensemble_da import GaussianSampler, Observations, generate_trajectory, run_sequential  # noqa: E402
@@ -155,9 +154,8 @@ def main(argv=None):
     gen = generation(args.repeats, rng)
     assim, slopes = assimilation(args.repeats, rng)
     out = Path(args.out)
-    out.with_suffix('.json').write_text(json.dumps({'environment': environment(), 'seed': args.seed,
-                                                     'generation': gen, 'assimilation': assim, 'slopes': slopes},
-                                                    indent=2))
+    write_json(out.with_suffix('.json'), {'environment': environment(), 'seed': args.seed, 'generation': gen,
+                                          'assimilation': assim, 'slopes': slopes})
     with open(out.with_suffix('.csv'), 'w', newline='') as fh:
         w = csv.writer(fh)
         w.writerow(['part', 'case', 'M', 'repeats', 'mean', 'mean_ci95', 'covariance', 'covariance_ci95'])
