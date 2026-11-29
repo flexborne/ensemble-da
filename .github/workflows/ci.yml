@@ -51,6 +51,8 @@ jobs:
           python benchmarks/verify_reference.py --quick --out "$RUNNER_TEMP/verification"
           python benchmarks/benchmark_analysis.py --quick --repeats 3 --out "$RUNNER_TEMP/benchmark"
           python benchmarks/benchmark_sampling.py --quick --repeats 3 --out "$RUNNER_TEMP/sampling"
+          python benchmarks/convergence.py --repeats 3 --out "$RUNNER_TEMP/convergence"
+          python benchmarks/scenarios.py --seeds 2 --out "$RUNNER_TEMP/scenarios"
 
       - name: Build wheel and smoke-test it in a clean environment
         if: matrix.full

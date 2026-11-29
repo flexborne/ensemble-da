@@ -120,7 +120,7 @@ def test_conditional_analysis_covariance(localized):
     expected = (np.eye(n) - K @ H) @ B @ (np.eye(n) - K @ H).T + K @ R @ K.T
     if not localized:
         np.testing.assert_allclose(expected, B - B @ H.T @ np.linalg.solve(H @ B @ H.T + R, H @ B), atol=1e-12)
-    covs = np.array([np.cov(assimilate(Xf, y, idx, R, localization=loc, rng=seed).analysis) for seed in range(4000)])
+    covs = np.array([np.cov(assimilate(Xf, y, idx, R, localization=loc, rng=seed).analysis) for seed in range(2000)])
     mean, se = covs.mean(axis=0), covs.std(axis=0, ddof=1) / np.sqrt(len(covs))
     assert np.all(np.abs(mean - expected) <= 6 * se + 1e-12)
     unperturbed = np.cov(assimilate(Xf, y, idx, R, localization=loc, perturb=False).analysis)

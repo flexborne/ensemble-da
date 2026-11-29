@@ -188,6 +188,8 @@ python examples/demo_transport_1d.py --seeds 40 --plot demo.png
 python benchmarks/verify_reference.py          # порівняння з незалежним розв'язувачем
 python benchmarks/benchmark_analysis.py        # заміри часу; див. benchmarks/README.md
 python benchmarks/benchmark_sampling.py        # генерація ансамблів: час, пам'ять, точність
+python benchmarks/convergence.py --plot        # статистична збіжність до точних еталонів
+python benchmarks/scenarios.py --plot          # спарені порівняння сценаріїв twin-експерименту
 ```
 
 - **Twin-експеримент** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)), повний
@@ -209,6 +211,16 @@ python benchmarks/benchmark_sampling.py        # генерація ансамб
   середовища; [benchmarks/benchmark_sampling.py](benchmarks/benchmark_sampling.py) вимірює генерацію
   ансамблів (щільні фактори, FFT-сітки, траєкторії) з піковою пам'яттю й точністю; сирі результати в
   [benchmarks/results/](benchmarks/results/).
+- **Збіжність** ([benchmarks/convergence.py](benchmarks/convergence.py)): згенеровані ансамблі проти
+  точних очікувань E‖x̄ − μ‖² = tr B / M і E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) для сіткових,
+  координатних і траєкторних генераторів (відношення ≈ 1 у межах 95-відсоткового інтервалу), а фільтр і
+  згладжувач на лінійній гауссовій моделі — проти точних апостеріорних розподілів (похибки спадають як
+  1/M; нахили −1.01 … −1.04). Умовна коваріація аналізу за фіксованого прогнозу,
+  E[cov X^a | X^f] = (I − KH) B (I − KH)ᵀ + K R Kᵀ, перевіряється тестом (`tests/test_assimilate.py`).
+- **Сценарії** ([benchmarks/scenarios.py](benchmarks/scenarios.py)): спарені порівняння на 40 seed
+  у twin-експерименті з 95-відсотковими інтервалами геометричних середніх відношень і spread / RMSE:
+  час кореляції похибки швидкості заданий правильно, як білий шум, закороткий, задовгий чи сталий;
+  стала похибка, оцінена як стала чи як AR(1); локалізація з 20 членами.
 
 ## Структура пакета
 

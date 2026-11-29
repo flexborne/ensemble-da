@@ -88,3 +88,31 @@ python benchmarks/benchmark_sampling.py        # -> results/sampling.{json,csv}
 Same protocol as above (single BLAS thread by default, interleaved stages, samples of >= 5 ms),
 with 10 samples per stage and 1 warm-up call. Both timing scripts share the command line, the thread
 pinning and the measurement in [timing.py](timing.py).
+
+## Convergence — `convergence.py`
+
+Generation: for M independent Gaussian members with covariance B, E‖x̄ − μ‖² = tr B / M and, for the
+unbiased sample covariance, E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1). Over 200 repetitions per M ∈
+{20, …, 1000} the mean of each error divided by its expectation is reported with a 95% interval for a grid
+with FFT axes, a grid with analytic axes, scattered coordinates and an AR(1) trajectory (exact joint
+space-time covariance). The interval assumes a roughly normal mean of the repetitions; the errors are
+skewed chi-squares, so an occasional point outside it is expected (checked with 3000 repetitions where it
+happened). Assimilation: the filter and the full smoother on a 2-component linear Gaussian model with
+process noise, against the exact Kalman posteriors, M ∈ {20, …, 2000}; the errors of the ensemble mean and
+covariance fall like 1/M (fitted log-log slopes are reported).
+
+```bash
+python benchmarks/convergence.py --plot        # -> results/convergence.{json,csv,png}
+```
+
+## Scenarios — `scenarios.py`
+
+Paired comparisons on the twin experiment (`examples/demo_transport_1d.py`, 40 seeds; within a comparison
+the truth, observations and random streams are identical): the forecast's velocity-error model against
+the truth's AR(1) error (correct τ, white, too short, too long, constant), a constant error estimated as a
+constant or as AR(1), and 20 members with and without localization. Geometric means of the scored-RMSE
+ratios with 95% intervals (t on the log ratios), seeds below 1, and spread / RMSE.
+
+```bash
+python benchmarks/scenarios.py --plot          # -> results/scenarios.{json,csv,png}
+```

@@ -187,6 +187,8 @@ python examples/demo_transport_1d.py --seeds 40 --plot demo.png
 python benchmarks/verify_reference.py          # comparison with an independent solver
 python benchmarks/benchmark_analysis.py        # timing; see benchmarks/README.md
 python benchmarks/benchmark_sampling.py        # ensemble generation: time, memory, accuracy
+python benchmarks/convergence.py --plot        # statistical convergence against exact references
+python benchmarks/scenarios.py --plot          # paired scenario comparisons on the twin experiment
 ```
 
 - **Twin experiment** ([examples/demo_transport_1d.py](examples/demo_transport_1d.py)), the whole
@@ -208,6 +210,16 @@ python benchmarks/benchmark_sampling.py        # ensemble generation: time, memo
   recorded; [benchmarks/benchmark_sampling.py](benchmarks/benchmark_sampling.py) times ensemble
   generation (dense factors, FFT grids, trajectories) with peak memory and accuracy; raw results in
   [benchmarks/results/](benchmarks/results/).
+- **Convergence** ([benchmarks/convergence.py](benchmarks/convergence.py)): generated ensembles against
+  the exact expectations E‖x̄ − μ‖² = tr B / M and E‖B̂ − B‖²_F = (‖B‖²_F + (tr B)²)/(M − 1) for grid,
+  coordinate and AR(1) trajectory samplers (ratio ≈ 1 within its 95% interval), and the filter and
+  smoother on a linear Gaussian model against the exact posteriors (errors fall like 1/M; fitted
+  log-log slopes −1.01 … −1.04). The conditional analysis covariance for a fixed forecast,
+  E[cov X^a | X^f] = (I − KH) B (I − KH)ᵀ + K R Kᵀ, is a test (`tests/test_assimilate.py`).
+- **Scenarios** ([benchmarks/scenarios.py](benchmarks/scenarios.py)): paired comparisons over 40 seeds
+  on the twin experiment, with 95% intervals of the geometric-mean ratios and spread / RMSE: the
+  velocity error's correlation time modelled correctly, as white, too short, too long or constant;
+  a constant error estimated as a constant or as AR(1); localization with 20 members.
 
 ## Package layout
 
