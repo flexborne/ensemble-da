@@ -22,11 +22,3 @@ class Transport1D:
         k = self._k[:, None] if c.ndim == 2 else self._k
         factor = np.exp((-1j * k * np.asarray(velocity, dtype=float) - self.diffusivity * k ** 2) * dt)
         return np.real(np.fft.ifft(np.fft.fft(c, axis=0) * factor, axis=0))
-
-    def random_field(self, corr_length, rng, size=None):
-        """Zero-mean, unit-variance periodic Gaussian random field(s) with a Gaussian correlation
-        of length corr_length: (n,) or (n, size)."""
-        amplitude = np.exp(-0.25 * (self._k * corr_length) ** 2)
-        noise = rng.standard_normal((self.n,) if size is None else (self.n, size))
-        g = np.real(np.fft.ifft(np.fft.fft(noise, axis=0) * (amplitude if size is None else amplitude[:, None]), axis=0))
-        return g / g.std()

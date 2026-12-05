@@ -9,6 +9,7 @@ import numpy as np
 from ensemble_da import Localization, estimate_covariance
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'examples'))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'benchmarks'))   # references.py
 
 
 def random_problem(n, p, M, seed, *, localized=False, correlated_R=False, matrix_H=False):

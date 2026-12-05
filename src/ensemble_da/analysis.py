@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
+from .observations import check_observation_covariance, check_operator
+
 
 def apply_operator(H, X):
     """H X for an observation operator given as observed state indices (p,) or a (p, n) matrix."""
@@ -29,21 +31,41 @@ def analysis_update(B, H, Y, R, Xf):
     Xf : (n, M) forecast ensemble.  Returns Xa, (n, M).
     """
     B = np.asarray(B, dtype=float)
-    R = np.asarray(R, dtype=float)
     Xf = np.asarray(Xf, dtype=float)
     Y = np.asarray(Y, dtype=float)
     Xf = Xf.reshape(-1, 1) if Xf.ndim == 1 else Xf
     Y = Y.reshape(-1, 1) if Y.ndim == 1 else Y
     n, p = Xf.shape[0], Y.shape[0]
-    if R.shape != (p, p):                            # a vector R would broadcast silently
-        raise ValueError(f'observation covariance must be ({p}, {p}), got {R.shape}')
-    H = np.asarray(H)
+    R = check_observation_covariance(R, p)
+    H = check_operator(H, n, p)
     if H.ndim == 1:                                  # selection: observation k sees component H[k]
-        if H.size and (not np.issubdtype(H.dtype, np.integer) or H.min() < 0 or H.max() >= n):
-            raise ValueError(f'observation indices must be integers in 0..{n - 1}')
         BHt = B[:, H]
         S = B[np.ix_(H, H)] + R
     else:                                            # general linear observation operator
         BHt = B @ H.T
         S = H @ BHt + R
-    return Xf + BHt @ cho_solve(cho_factor(S, lower=True), Y - apply_operator(H, Xf))
+    return Xf + BHt @ solve_innovation(S, Y - apply_operator(H, Xf))
+
+
+def solve_innovation(S, V) -> np.ndarray:
+    """S^-1 V for the (p, p) innovation covariance S = H B H^T + R: one Cholesky factorization
+    shared by every member (the columns of V)."""
+    return cho_solve(cho_factor(S, lower=True), V)
+
+
+def _rms(v) -> float:
+    return float(np.sqrt(np.mean(v ** 2))) if v.size else float('nan')
+
+
+def _spread(Z) -> float:
+    return float(np.sqrt(np.mean(Z.var(axis=1, ddof=1))))
+
+
+def diagnostics(Zf, Za, innovation, residual) -> dict:
+    """Sizes, RMS of the innovation z - H mean(Zf) and of the residual z - H mean(Za), and the spreads of
+    the forecast and analysis ensembles Zf, Za."""
+    return {
+        'n_state': int(Zf.shape[0]), 'n_obs': int(innovation.size), 'n_members': int(Zf.shape[1]),
+        'innovation_rms': _rms(innovation), 'residual_rms': _rms(residual),
+        'spread_forecast': _spread(Zf), 'spread_analysis': _spread(Za),
+    }

@@ -1,0 +1,34 @@
+scenario,reference,metric,geometric_mean_ratio,ci95_low,ci95_high,below_1,seeds
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",forecast,1.1131305879848896,1.0654842735385046,1.1629075498154773,9,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",filtered,1.004564605097286,0.9914507486984395,1.017851917645997,20,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",smoothed,1.0166869161850538,0.9965148149817166,1.0372673541846333,18,40
+"AR(1) error, model white (tau 0)","AR(1) error, tau correct (0.5)",velocity,0.9948526501281736,0.9205003324931199,1.0752106876337797,21,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",forecast,1.0533561586339433,1.02257067180425,1.085068472552926,12,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",filtered,0.9989760678743148,0.989542781567586,1.0084992814607956,20,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",smoothed,1.0058372691899065,0.9911789391629334,1.0207123780755598,20,40
+"AR(1) error, model tau 0.15","AR(1) error, tau correct (0.5)",velocity,0.9981454540795213,0.9435221354393176,1.055931080022542,22,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",forecast,1.0544144187414892,1.020063157943165,1.0899224795960116,13,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",filtered,1.0956172800455333,1.0538534766947973,1.1390361666776656,8,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",smoothed,1.1093801886318568,1.0698305868385596,1.1503918639732946,7,40
+"AR(1) error, model tau 5","AR(1) error, tau correct (0.5)",velocity,1.3607917552775775,1.209080302701928,1.5315394660663326,7,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",forecast,1.2101841854224682,1.1274044295794625,1.2990420511235166,9,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",filtered,1.4984350196452347,1.3617943365479077,1.6487860522250202,2,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",smoothed,1.5735252570838985,1.4413452234889679,1.7178269954560268,1,40
+"AR(1) error, model constant","AR(1) error, tau correct (0.5)",velocity,2.740394910714962,2.3901274714262937,3.141993201806538,0,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",forecast,0.892735571613931,0.8522369520782317,0.9351587007361928,32,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",filtered,0.9763324457655547,0.9450815263700358,1.008616736289188,25,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",smoothed,0.9341400819816854,0.9020636022718573,0.9673571692362406,28,40
+"constant error, estimated as constant","constant error, modelled as AR(1) 0.5",velocity,0.4086366040566605,0.3332885980970716,0.501018862116385,36,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",forecast,0.25262161293450197,0.22872348044450413,0.27901673758026607,40,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",filtered,0.2220709902955733,0.20008905442806868,0.24646787837455336,40,40
+"field only, 20 members, localized 0.08","field only, 20 members, unlocalized",smoothed,0.20997775316739228,0.1887351880823417,0.23361121618714986,40,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",forecast,0.9675007584332243,0.9459230743690543,0.9895706563593761,26,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",filtered,0.9654344583347649,0.950920439745473,0.9801700062201004,34,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",smoothed,0.9644703924378208,0.9457780771878994,0.9835321417630608,31,40
+"AR(1) error, tau correct, oversample 4","AR(1) error, tau correct (0.5)",velocity,0.9833808335395516,0.9340716109608671,1.0352930679245933,19,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",forecast,0.6959444045458918,0.6287101796202974,0.7703686530274519,35,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",filtered,0.6957878166364229,0.6271802782238339,0.7719003651560977,35,40
+"field only, 20 unlocalized, oversample 4","field only, 20 members, unlocalized",smoothed,0.6950346115659846,0.6254666871258665,0.772340272020702,34,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",forecast,0.9871254187987443,0.9711428492248055,1.0033710212832274,22,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",filtered,0.9863629565609123,0.9679055910498194,1.0051722927029845,23,40
+"field only, 20 localized, oversample 4","field only, 20 members, localized 0.08",smoothed,0.9836473041733745,0.9638406762667121,1.0038609521599038,25,40

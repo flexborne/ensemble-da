@@ -86,7 +86,7 @@ def make_window_problem(n, p, M, K, seed, *, localized=True, correlated_R=False,
 
 
 def window_state_problem(wp: WindowProblem, seed) -> Problem:
-    """The reduced window state of wp as one analysis problem, assembled as assimilate_window does."""
+    """The reduced window state of wp as one analysis problem (build_window_state)."""
     ws = build_window_state(wp.ensembles, [o.indices for o in wp.observations])
     R = block_diag(*[o.covariance for o in wp.observations])
     y = np.concatenate([o.values for o in wp.observations])

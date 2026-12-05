@@ -72,7 +72,11 @@ def test_diagnostics_show_the_analysis_fits_the_observations_better(problem):
     lambda a: {**a, 'observation_operator': -a['observation_operator']},          # negative index
     lambda a: {**a, 'observation_operator': a['observation_operator'] + 0.5},     # non-integer index
     lambda a: {**a, 'observation_covariance': np.full(10, 0.01)},                 # R as a vector
+    lambda a: {**a, 'observations': a['observations'][:1], 'observation_covariance': [[0.01]]},  # 10 indices, 1 value
+    lambda a: {**a, 'observations': a['observations'][:1], 'observation_covariance': [[0.01]],
+               'observation_operator': np.eye(30)[a['observation_operator']]},  # 10 matrix rows, 1 value
     lambda a: {**a, 'transform': 'sqrt'},
+    lambda a: {**a, 'localization': Localization(horizontal=np.zeros((31, 1)), horizontal_radius=1.0)},  # 31 != n
 ])
 def test_inputs_that_would_give_silently_wrong_results_are_rejected(problem, change):
     Xf, y, H, R, _ = problem
@@ -82,7 +86,8 @@ def test_inputs_that_would_give_silently_wrong_results_are_rejected(problem, cha
 
 
 def test_window_matches_the_reference_solution_of_the_stacked_problem():
-    """K = 3 times, different R per time, temporal localization, log transform."""
+    """K = 3 times, different R per time, temporal localization, log transform; earlier times take part only
+    through their observed components, and there is one time per ensemble."""
     rng = np.random.default_rng(1)
     n, M, times = 12, 25, [0.0, 0.5, 1.0]
     joint = 1.0 + np.exp(0.2 * np.cumsum(rng.standard_normal((3 * n, M)), axis=0))
@@ -101,3 +106,33 @@ def test_window_matches_the_reference_solution_of_the_stacked_problem():
     ref = reference_analysis(B, H, np.repeat(y[:, None], M, 1), block_diag(*[o.covariance for o in obs]), Z)
     assert np.allclose(np.log(res.analysis), ref[2 * n:], atol=1e-9)
     assert res.diagnostics['n_state'] == n and res.diagnostics['window_times'] == 3
+    unobserved = [e.copy() for e in ensembles]
+    unobserved[0][np.setdiff1d(np.arange(n), obs[0].indices)] = 0.0       # outside the log domain, never used
+    again = assimilate_window(unobserved, obs, times, localization=loc, transform='log', perturb=False)
+    assert np.array_equal(again.analysis, res.analysis)
+    with pytest.raises(ValueError, match='one time'):
+        assimilate_window(ensembles, obs, times + [2.0], localization=loc)
+
+
+@pytest.mark.parametrize('localized', [False, True])
+def test_conditional_analysis_covariance(localized):
+    """A fixed forecast ensemble analysed many times, only the observation perturbations differing:
+    E[cov(Xa) | Xf] = (I - K H) B (I - K H)^T + K R K^T with B the forecast sample covariance and K the gain
+    actually used (localized); unlocalized this is B - B H^T (H B H^T + R)^-1 H B. Independent reference."""
+    rng = np.random.default_rng(3)
+    n, M, idx = 6, 10, np.array([1, 4])
+    Xf = np.cumsum(rng.standard_normal((n, M)), axis=0)
+    R, y = np.array([[0.3, 0.05], [0.05, 0.2]]), np.array([0.5, -0.4])
+    loc = Localization(horizontal=np.arange(n, dtype=float)[:, None], horizontal_radius=2.0) if localized else None
+    B = np.cov(Xf)
+    Bl = B * loc.matrix() if localized else B
+    H = np.eye(n)[idx]
+    K = np.linalg.solve(H @ Bl @ H.T + R, H @ Bl).T
+    expected = (np.eye(n) - K @ H) @ B @ (np.eye(n) - K @ H).T + K @ R @ K.T
+    if not localized:
+        np.testing.assert_allclose(expected, B - B @ H.T @ np.linalg.solve(H @ B @ H.T + R, H @ B), atol=1e-12)
+    covs = np.array([np.cov(assimilate(Xf, y, idx, R, localization=loc, rng=seed).analysis) for seed in range(2000)])
+    mean, se = covs.mean(axis=0), covs.std(axis=0, ddof=1) / np.sqrt(len(covs))
+    assert np.all(np.abs(mean - expected) <= 6 * se + 1e-12)
+    unperturbed = np.cov(assimilate(Xf, y, idx, R, localization=loc, perturb=False).analysis)
+    assert np.abs(unperturbed - expected).max() > 20 * se.max()          # the test sees missing perturbations

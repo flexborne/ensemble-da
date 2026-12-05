@@ -32,3 +32,13 @@ def test_observation_record_validates_shapes():
     with pytest.raises(ValueError, match='covariance'):
         Observations([1.0, 2.0], [0, 1], np.eye(3))
     assert Observations.empty().values.size == 0
+
+
+def test_index_and_covariance_contracts():
+    from ensemble_da import analysis_update
+    with pytest.raises(ValueError, match='integers'):
+        Observations([1.0], [0.7], [[0.1]])                            # would be truncated to 0
+    with pytest.raises(ValueError, match='symmetric'):
+        Observations([1.0, 2.0], [0, 1], [[0.1, 0.05], [0.0, 0.1]])
+    with pytest.raises(ValueError, match='symmetric'):
+        analysis_update(np.eye(2), [0, 1], np.ones((2, 3)), [[0.1, 0.05], [0.0, 0.1]], np.zeros((2, 3)))

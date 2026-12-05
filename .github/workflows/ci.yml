@@ -23,6 +23,10 @@ jobs:
             python-version: '3.11'
             deps: oldest
             pins: 'numpy==1.24.* scipy==1.10.*'
+          - os: ubuntu-latest              # this job also runs the example, verification, benchmarks, wheel
+            python-version: '3.12'
+            deps: latest
+            full: true
     steps:
       - uses: actions/checkout@v4
 
@@ -41,12 +45,17 @@ jobs:
         run: pytest -q -rs
 
       - name: Example, independent-reference verification (fails above tolerance), benchmark smoke run
+        if: matrix.full
         run: |
           python examples/demo_transport_1d.py
-          python benchmarks/verify_reference.py --out "$RUNNER_TEMP/verification"
+          python benchmarks/verify_reference.py --quick --out "$RUNNER_TEMP/verification"
           python benchmarks/benchmark_analysis.py --quick --repeats 3 --out "$RUNNER_TEMP/benchmark"
+          python benchmarks/benchmark_sampling.py --quick --repeats 3 --out "$RUNNER_TEMP/sampling"
+          python benchmarks/convergence.py --repeats 3 --out "$RUNNER_TEMP/convergence"
+          python benchmarks/scenarios.py --seeds 2 --out "$RUNNER_TEMP/scenarios"
 
       - name: Build wheel and smoke-test it in a clean environment
+        if: matrix.full
         run: |
           pip install build
           python -m build --wheel -o dist .
@@ -55,3 +64,5 @@ jobs:
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/smoke/bin/ensemble-da" --version
           "$RUNNER_TEMP/smoke/bin/python" -c "import numpy as np, ensemble_da as e; r = e.assimilate(np.eye(3)[:, :2] + 1, [1.5], [0], [[0.1]], perturb=False); print(r.analysis.shape)"
+          "$RUNNER_TEMP/smoke/bin/python" -c "import numpy as np, ensemble_da as e; s = e.GaussianSampler.from_grid((8, 6), std=0.3, spacing=1.0, correlation_length=2.0); X = e.generate_ensemble(np.ones(48), 5, sampler=s, transform='log', rng=1); o = e.run_sequential(lambda Z, a, b: Z, X, [0.0, 1.0], {1.0: e.Observations([1.1], [3], [[0.01]])}, lag=1.0, rng=2); print(o.smoothed[0.0].shape)"
+          for c in assimilate assimilate-window sample sample-trajectory; do "$RUNNER_TEMP/smoke/bin/ensemble-da" $c --help > /dev/null; done

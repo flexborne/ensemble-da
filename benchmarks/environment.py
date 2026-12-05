@@ -1,6 +1,7 @@
 """The machine and software a benchmark ran on (no host names, user names or file paths)."""
 from __future__ import annotations
 
+import json
 import os
 import platform
 import subprocess
@@ -67,3 +68,16 @@ def environment():
         'blas': _blas(), 'thread_env': {k: v for k, v in os.environ.items() if k.endswith('_THREADS')},
         'git_commit': _git_commit(),
     }
+
+
+def write_json(path, data) -> None:
+    """Results as compact, diff-friendly JSON: one line per top-level item, and one per element of a
+    top-level list or entry of a top-level dict (environment, protocol, records)."""
+    def block(value):
+        if isinstance(value, list):
+            return '[\n' + ',\n'.join('    ' + json.dumps(v) for v in value) + '\n  ]' if value else '[]'
+        if isinstance(value, dict):
+            items = (f'    {json.dumps(k)}: {json.dumps(v)}' for k, v in value.items())
+            return '{\n' + ',\n'.join(items) + '\n  }' if value else '{}'
+        return json.dumps(value)
+    Path(path).write_text('{\n' + ',\n'.join(f'  {json.dumps(k)}: {block(v)}' for k, v in data.items()) + '\n}\n')

@@ -10,11 +10,36 @@ EARTH_RADIUS_M = 6_371_000.0
 METRICS = ('euclidean', 'great_circle')
 
 
+def anomalies(X) -> np.ndarray:
+    """Ensemble deviations from the ensemble mean, X (n, M) -> (n, M)."""
+    X = np.asarray(X, dtype=float)
+    return X - X.mean(axis=1, keepdims=True)
+
+
+def cross_covariance(A, D) -> np.ndarray:
+    """Ensemble covariance (n, p) between anomalies A (n, M) and D (p, M), 1/(M-1) normalization."""
+    return A @ D.T / (A.shape[1] - 1)
+
+
 def estimate_covariance(X) -> np.ndarray:
     """Sample covariance of an ensemble X (n, M): rows are state components, 1/(M-1) normalization."""
-    X = np.asarray(X, dtype=float)
-    A = X - X.mean(axis=1, keepdims=True)
-    return A @ A.T / (X.shape[1] - 1)
+    A = anomalies(X)
+    return cross_covariance(A, A)
+
+
+def check_symmetric(B, name='covariance') -> np.ndarray:
+    """B as a float array, symmetrized; an asymmetric B would be read through one triangle silently.
+    Accepted asymmetry: |B_ij - B_ji| <= n eps sqrt(|B_ii B_jj|), the rounding of the two entries relative to
+    the scale of their components (so components in very different units are judged alike)."""
+    B = np.asarray(B, dtype=float)
+    if B.ndim != 2 or B.shape[0] != B.shape[1]:     # a (1, 2) array would broadcast to (2, 2) below
+        raise ValueError(f'{name} must be a square matrix, got shape {B.shape}')
+    if not np.all(np.isfinite(B)):                  # eigensolvers and Cholesky do not always report NaN
+        raise ValueError(f'{name} must be finite')
+    scale = np.sqrt(np.abs(np.diag(B)))
+    if np.any(np.abs(B - B.T) > B.shape[0] * np.finfo(float).eps * np.outer(scale, scale)):
+        raise ValueError(f'{name} must be symmetric')
+    return 0.5 * B + 0.5 * B.T
 
 
 def great_circle_distance(a, b) -> np.ndarray:
@@ -52,6 +77,8 @@ class Localization:
             r = getattr(self, name)
             if r is not None and not (np.isfinite(r) and r > 0):
                 raise ValueError(f'{name} must be a finite positive value (got {r})')
+        if len({len(a) for a in (self.horizontal, self.vertical, self.decoupled) if a is not None}) > 1:
+            raise ValueError('horizontal, vertical and decoupled need one entry per component each')
 
     def _size(self) -> int | None:
         for arr in (self.horizontal, self.vertical, self.decoupled):
@@ -68,22 +95,41 @@ class Localization:
                 raise ValueError('pass components: no per-component coordinates to infer n from')
             components = np.arange(n)
         comp = np.asarray(components, dtype=int)
-        k = comp.size
-        exponent = np.zeros((k, k))
+        return self.block(comp, comp, times, times, np.eye(comp.size, dtype=bool))   # decoupled: diagonal only
+
+    def block(self, rows, cols, row_times=None, col_times=None, same=None) -> np.ndarray:
+        """Localization factors between (component, time) rows and columns, (len(rows), len(cols)); the time
+        factor applies when both time arrays are given. A decoupled component keeps factor 1 with the same
+        element and 0 with every other; `same` marks the same elements, by default the same component at
+        the same time."""
+        r, c = np.asarray(rows, dtype=int), np.asarray(cols, dtype=int)
+        exponent = np.zeros((r.size, c.size))
         if self.horizontal is not None and self.horizontal_radius:
-            pos = np.asarray(self.horizontal, dtype=float)[comp].reshape(k, -1)
-            dist = great_circle_distance(pos, pos) if self.metric == 'great_circle' else cdist(pos, pos)
+            pos = np.asarray(self.horizontal, dtype=float)
+            a, b = pos[r].reshape(r.size, -1), pos[c].reshape(c.size, -1)
+            dist = great_circle_distance(a, b) if self.metric == 'great_circle' else cdist(a, b)
             exponent += dist / self.horizontal_radius
         if self.vertical is not None and self.vertical_radius:
-            z = np.asarray(self.vertical, dtype=float)[comp]
-            exponent += np.abs(z[:, None] - z[None, :]) / self.vertical_radius
-        if times is not None and self.time_radius:
-            t = np.asarray(times, dtype=float)
-            exponent += np.abs(t[:, None] - t[None, :]) / self.time_radius
+            z = np.asarray(self.vertical, dtype=float)
+            exponent += np.abs(np.subtract.outer(z[r], z[c])) / self.vertical_radius
+        timed = row_times is not None and col_times is not None
+        if timed:
+            dt = np.abs(np.subtract.outer(np.asarray(row_times, dtype=float), np.asarray(col_times, dtype=float)))
+            if self.time_radius:
+                exponent += dt / self.time_radius
         rho = np.exp(-exponent)
         if self.decoupled is not None:
-            idx = np.flatnonzero(np.asarray(self.decoupled, dtype=bool)[comp])
-            rho[idx, :] = 0.0
-            rho[:, idx] = 0.0
-            rho[idx, idx] = 1.0
+            dec = np.asarray(self.decoupled, dtype=bool)
+            if same is None:
+                same = (r[:, None] == c[None, :]) & ((dt == 0) if timed else True)
+            pair = dec[r][:, None] | dec[c][None, :]
+            rho[pair] = same[pair]
         return rho
+
+
+def check_localization(localization, n) -> None:
+    """A Localization must have coordinates for exactly the n state components (rows 0..n-1 would read the
+    coordinates of another state silently)."""
+    size = localization._size() if isinstance(localization, Localization) else None
+    if size not in (None, n):
+        raise ValueError(f'the localization has coordinates for {size} components, the state has {n}')

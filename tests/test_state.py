@@ -26,7 +26,7 @@ def test_earlier_times_keep_one_row_per_observed_component():
 
 
 def test_invalid_windows_are_rejected():
-    with pytest.raises(ValueError, match='out of range'):
+    with pytest.raises(ValueError, match='must be integers in 0..'):
         build_window_state([np.zeros((3, 2))], [np.array([3])])
     with pytest.raises(ValueError, match='shape'):
         build_window_state([np.zeros((3, 2)), np.zeros((4, 2))], [np.array([0]), np.array([0])])
