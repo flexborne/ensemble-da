@@ -11,9 +11,9 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.linalg import block_diag
 
-from .analysis import analysis_update, apply_operator, diagnostics, solve_innovation
+from .analysis import analysis_update, analysis_weights, apply_operator, diagnostics
 from .covariance import Localization, anomalies, check_localization, cross_covariance, estimate_covariance
-from .observations import check_indices, check_observation_covariance, check_operator, perturbed_observations
+from .observations import check_indices, check_observation_covariance, check_operator, observation_ensemble
 from .transform import check_transform, to_space
 
 
@@ -51,7 +51,6 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
     z = to_space(y, transform)
     R = check_observation_covariance(observation_covariance, y.size)
     check_localization(localization, Zf.shape[0])
-    Y = _observation_ensemble(z, R, Xf.shape[1], perturb, rng)
     if H.ndim == 1:                                   # indices: the two covariance blocks only
         H = check_operator(H, Zf.shape[0], y.size)
         A = anomalies(Zf)
@@ -59,20 +58,15 @@ def assimilate(forecast_ensemble, observations, observation_operator, observatio
         if localization is not None:
             C_xy *= (localization.block(np.arange(Zf.shape[0]), H) if isinstance(localization, Localization)
                      else np.asarray(localization)[:, H])
-        Za = Zf + C_xy @ solve_innovation(C_xy[H] + R, Y - Zf[H])
+        Za = Zf + C_xy @ analysis_weights(C_xy[H], R, Zf[H], z, perturb, rng)
     else:                                             # a matrix operator acts on the localized covariance B
         B = estimate_covariance(Zf)
         if localization is not None:
             B = B * (localization.matrix() if isinstance(localization, Localization) else np.asarray(localization))
-        Za = analysis_update(B, H, Y, R, Zf)
+        Za = analysis_update(B, H, observation_ensemble(z, R, Xf.shape[1], perturb, rng), R, Zf)
     Xa = np.exp(Za) if transform == 'log' else Za
     innovation, residual = (z - apply_operator(H, Z.mean(axis=1)) for Z in (Zf, Za))
     return AssimilationResult(analysis=Xa, diagnostics=diagnostics(Zf, Za, innovation, residual))
-
-
-def _observation_ensemble(z, R, M, perturb, rng) -> np.ndarray:
-    """y + N(0, R) per member (stochastic EnKF), or y repeated."""
-    return perturbed_observations(z, R, M, np.random.default_rng(rng)) if perturb else np.repeat(z[:, None], M, axis=1)
 
 
 def assimilate_window(ensembles, observations, times=None, *, localization=None,
@@ -117,7 +111,7 @@ def assimilate_window(ensembles, observations, times=None, *, localization=None,
         rows = np.arange(n)
         C_xy *= localization.block(rows, comp, target_t, obs_t, (rows[:, None] == comp) & (k == K - 1))
         C_yy *= localization.block(comp, comp, obs_t, obs_t, (comp[:, None] == comp) & (k[:, None] == k))
-    U = solve_innovation(C_yy + R, _observation_ensemble(z, R, M, perturb, rng) - Yf)
+    U = analysis_weights(C_yy, R, Yf, z, perturb, rng)
     Za = Zt + C_xy @ U
     analysis = np.exp(Za) if transform == 'log' else Za
     innovation = z - Yf.mean(axis=1)                  # the analysed observation values are Yf + C_yy U

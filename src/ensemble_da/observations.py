@@ -53,6 +53,12 @@ def perturbed_observations(y, R, n_members, rng) -> np.ndarray:
     return y[:, None] + L @ rng.standard_normal((y.size, n_members))
 
 
+def observation_ensemble(y, R, n_members, perturb, rng) -> np.ndarray:
+    """y + N(0, R) per member (stochastic EnKF; rng a Generator or a seed), or y repeated."""
+    return perturbed_observations(y, R, n_members, np.random.default_rng(rng)) if perturb else \
+        np.repeat(y[:, None], n_members, axis=1)
+
+
 @dataclass(frozen=True, eq=False)
 class Observations:
     """Observations at one time: values y (p,), observed state indices (p,), error covariance R (p, p)."""

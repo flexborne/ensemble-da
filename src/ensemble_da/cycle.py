@@ -13,10 +13,10 @@ from itertools import pairwise
 
 import numpy as np
 
-from .analysis import diagnostics, solve_innovation
+from .analysis import analysis_weights, diagnostics
 from .assimilate import assimilate_window
 from .covariance import anomalies, check_localization, cross_covariance
-from .observations import Observations, check_indices, perturbed_observations
+from .observations import Observations, check_indices
 from .transform import check_transform, to_space
 
 MODES = ('noda', 'filter', 'smoother')
@@ -182,7 +182,7 @@ def run_sequential(forecast, initial_ensemble, times, observations, *, lag=0.0, 
             A = anomalies(Zf)
             D = A[idx]
             C_now = _cross_covariance(A, t, D, idx, t, localization)
-            U = solve_innovation(C_now[idx] + R, perturbed_observations(z, R, Zf.shape[1], rng) - Zf[idx])
+            U = analysis_weights(C_now[idx], R, Zf[idx], z, True, rng)
             buffer = {s: Z + (C_now if s == t else _cross_covariance(anomalies(Z), s, D, idx, t, localization)) @ U
                       for s, Z in buffer.items()}
             Za = buffer[t]

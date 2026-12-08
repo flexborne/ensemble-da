@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
-from .observations import check_observation_covariance, check_operator
+from .observations import check_observation_covariance, check_operator, observation_ensemble
 
 
 def apply_operator(H, X):
@@ -51,6 +51,13 @@ def solve_innovation(S, V) -> np.ndarray:
     """S^-1 V for the (p, p) innovation covariance S = H B H^T + R: one Cholesky factorization
     shared by every member (the columns of V)."""
     return cho_solve(cho_factor(S, lower=True), V)
+
+
+def analysis_weights(C_yy, R, Yf, z, perturb, rng) -> np.ndarray:
+    """Weights U = (C_yy + R)^-1 (Y - Yf) of the ensemble Kalman update X_a = X_f + C_xy U, shared by every
+    analysis in observation space. C_yy: (p, p) covariance of the forecast observed values Yf (p, M);
+    Y: the observations z perturbed per member (stochastic EnKF), or z repeated."""
+    return solve_innovation(C_yy + R, observation_ensemble(z, R, Yf.shape[1], perturb, rng) - Yf)
 
 
 def _rms(v) -> float:
