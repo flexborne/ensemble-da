@@ -236,16 +236,17 @@ def test_one_member_runs_free_and_fails_loudly_in_an_analysis():
 def test_member_forecast_runs_each_member_from_its_column_in_parallel():
     def step(m, x, t0, t1):                                    # a model of one member, its column known
         return F @ x + m * (t1 - t0)
+
+    def serial(E, t0, t1):                                     # the same model, member after member
+        return np.column_stack([step(m, E[:, m], t0, t1) for m in range(E.shape[1])])
     X = initial()
-    shift = np.arange(X.shape[1])
     for workers in (1, 3):
-        np.testing.assert_array_equal(member_forecast(step, workers)(X, 0.0, 0.25), F @ X + 0.25 * shift)
+        np.testing.assert_array_equal(member_forecast(step, workers)(X, 0.0, 0.25), serial(X, 0.0, 0.25))
         a = run_sequential(member_forecast(step, workers), X, TIMES, observations(), lag=0.5, rng=3)
-        b = run_sequential(lambda E, t0, t1: F @ E + (t1 - t0) * shift, X, TIMES, observations(), lag=0.5, rng=3)
+        b = run_sequential(serial, X, TIMES, observations(), lag=0.5, rng=3)
         assert all(np.array_equal(a.smoothed[t], b.smoothed[t]) for t in TIMES)
         c = run_cycle(member_forecast(step, workers), X, TIMES, observations(), mode='smoother', window=0.4, rng=3)
-        d = run_cycle(lambda E, t0, t1: F @ E + (t1 - t0) * shift, X, TIMES, observations(), mode='smoother',
-                      window=0.4, rng=3)
+        d = run_cycle(serial, X, TIMES, observations(), mode='smoother', window=0.4, rng=3)
         assert all(np.array_equal(c.analyses[t], d.analyses[t]) for t in c.analyses)
     together = threading.Barrier(3)
 
