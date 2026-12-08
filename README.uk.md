@@ -127,6 +127,21 @@ out.forecasts[t], out.filtered[t], out.smoothed[t], out.diagnostics[t]
 спостереження моменту, до якого він доходить; аналізуються всі моменти, крім останнього. `plan_cycle`
 повертає план без виконання.
 
+Модель, що просуває одного члена ансамблю за раз (наприклад, зовнішня програма, яку запускають для
+кожного члена окремо), стає функцією прогнозу будь-якого з циклів через `member_forecast`. Члени
+кожного прогнозу рахуються в `workers` потоках, паралельно, якщо модель звільняє GIL (окремий процес
+його звільняє):
+
+```python
+from ensemble_da import member_forecast
+
+def step(member, state, t_from, t_to):         # один член: номер стовпця (з 0) і його стан (n,)
+    ...
+    return state_at_t_to
+
+out = run_sequential(member_forecast(step, workers=8), initial_ensemble, times, observations)
+```
+
 ## Ансамбль з одного прогнозу
 
 Для моделі, що не формує ансамбль, пакет будує його за явно заданою моделлю похибок; статистику
@@ -247,7 +262,7 @@ python benchmarks/scenarios.py --plot          # спарені порівнян
 | `covariance.py` | `estimate_covariance`, `Localization`, `great_circle_distance` |
 | `observations.py` | `observation_covariance`, `perturbed_observations`, `Observations` |
 | `state.py` | `build_window_state` — скорочений багаточасовий стан вікна згладжувача |
-| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — послідовні цикли з переданою функцією прогнозу |
+| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — послідовні цикли з переданою функцією прогнозу; `member_forecast` — така функція з моделі одного члена, члени паралельно |
 | `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
 | `transform.py` | `to_space`, `to_log` — простір аналізу: стан як є або його логарифм |
 | `reference.py` | `reference_analysis` — незалежний розв'язувач у просторі стану для верифікації |

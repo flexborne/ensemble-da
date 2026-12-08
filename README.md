@@ -126,6 +126,20 @@ Overlapping windows reuse observations, and a forecast after a window analysis h
 the observations of the time it reaches; every time but the last is analysed. `plan_cycle` returns
 its plan without running it.
 
+A model that advances one member at a time, such as an external program run once per member,
+becomes the forecast of either cycle with `member_forecast`; the members of each forecast run on
+`workers` threads, in parallel whenever the model releases the GIL (a separate process does):
+
+```python
+from ensemble_da import member_forecast
+
+def step(member, state, t_from, t_to):         # one member: its 0-based column and its state (n,)
+    ...
+    return state_at_t_to
+
+out = run_sequential(member_forecast(step, workers=8), initial_ensemble, times, observations)
+```
+
 ## Ensemble from one forecast
 
 For a model that cannot produce an ensemble, the package builds one from an explicitly stated error
@@ -247,7 +261,7 @@ python benchmarks/scenarios.py --plot          # paired scenario comparisons on 
 | `covariance.py` | `estimate_covariance`, `Localization`, `great_circle_distance` |
 | `observations.py` | `observation_covariance`, `perturbed_observations`, `Observations` |
 | `state.py` | `build_window_state` — reduced multi-time state of a smoother window |
-| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — sequential cycles with an injected forecast function |
+| `cycle.py` | `run_sequential`, `run_cycle`, `plan_cycle` — sequential cycles with an injected forecast function; `member_forecast` — that function from a model of one member, the members in parallel |
 | `sampling.py` | `GaussianSampler`, `generate_ensemble`, `generate_trajectory`, `ar1_step`, `gaussian_covariance` |
 | `transform.py` | `to_space`, `to_log` — the analysis space: the state as given or its log |
 | `reference.py` | `reference_analysis` — independent state-space solver for verification |

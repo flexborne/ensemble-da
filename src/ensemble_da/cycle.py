@@ -5,9 +5,11 @@ The forecast model stays outside the package; a cycle receives a callable
 run_sequential: the sequential filter and fixed-lag smoother, every observation group used once.
 run_cycle: symmetric +/- window analyses (noda, filter, smoother); overlapping windows reuse
 observations and the next forecast starts from the windowed analysis.
+member_forecast: such a forecast from a model that advances one member, the members run in parallel.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import pairwise
 
@@ -36,6 +38,18 @@ class CycleResult:
     steps: list = field(default_factory=list)       # executed step records, in order
     analyses: dict = field(default_factory=dict)    # time -> analysis ensemble (n, M)
     forecasts: dict = field(default_factory=dict)   # time -> latest forecast (times[0]: initial ensemble)
+
+
+def member_forecast(step, workers=1):
+    """forecast(ensemble, t_from, t_to) for run_sequential and run_cycle from a model of one member,
+        step(member, state, t_from, t_to) -> state at t_to,
+    member being the 0-based column and state (n,) its values. The members of one forecast run on `workers`
+    threads: in parallel whenever the model releases the GIL, e.g. runs as a separate process."""
+    def forecast(ensemble, t_from, t_to):
+        X = np.asarray(ensemble, dtype=float)
+        with ThreadPoolExecutor(workers) as pool:
+            return np.column_stack(list(pool.map(lambda m: step(m, X[:, m], t_from, t_to), range(X.shape[1]))))
+    return forecast
 
 
 def _advance(forecast, start, t_from, t_to) -> np.ndarray:
