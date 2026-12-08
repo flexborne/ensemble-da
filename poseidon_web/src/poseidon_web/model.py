@@ -52,9 +52,18 @@ def installation(poseidon, workers=1) -> Installation:
 
 
 def prepare(installation, inputs, work) -> None:
-    """A member's work directory: the installation, then the member's own files."""
+    """A member's work directory: the installation, then the member's own files over it, each replacing the file
+    of the same name in any letter case (a native build would otherwise find the installation's proj.dat beside
+    the member's Proj.dat)."""
     shutil.copytree(installation.model_dir, work)
-    shutil.copytree(inputs, work, dirs_exist_ok=True)
+    for source in sorted(Path(inputs).rglob('*')):
+        if source.is_file():
+            folder = work
+            for part in source.relative_to(inputs).parent.parts:
+                folder = _file(folder, part)
+                folder.mkdir(exist_ok=True)
+            _file(folder, source.name).unlink(missing_ok=True)
+            shutil.copy2(source, folder / source.name)
 
 
 def run(installation, work, start, values, moments):

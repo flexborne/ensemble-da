@@ -8,7 +8,7 @@ from conftest import DATA
 
 from poseidon_web.boxes import BOXES, boxes_at, layer_at, localization, observations, perturbations
 from poseidon_web.job import Measurement
-from poseidon_web.model import installation, read_series, set_initial, set_moments
+from poseidon_web.model import Installation, installation, prepare, read_series, set_initial, set_moments
 from poseidon_web.state import read_state
 
 
@@ -77,6 +77,19 @@ def test_period_files(tmp_path):
     assert b'\nFalse       Initial' in (tmp_path / 'proj.dat').read_bytes()
     set_initial(tmp_path / 'proj.dat', True)
     assert (tmp_path / 'proj.dat').read_bytes() == (DATA / 'proj.dat').read_bytes()
+
+
+def test_member_files_replace_the_models_files_in_any_letter_case(tmp_path):
+    model, member, work = tmp_path / 'model', tmp_path / 'member', tmp_path / 'work'
+    (model / 'bls').mkdir(parents=True)
+    (member / 'BLS').mkdir(parents=True)
+    for path, text in ((model / 'proj.dat', 'model'), (model / 'bls' / 'RELEASE.DAT', 'model'),
+                       (model / 'modeles.dat', 'model'), (member / 'Proj.dat', 'member'),
+                       (member / 'BLS' / 'release.dat', 'member')):
+        path.write_text(text)
+    prepare(Installation(model, ('true',)), member, work)
+    assert {p.relative_to(work).as_posix(): p.read_text() for p in work.rglob('*') if p.is_file()} == {
+        'Proj.dat': 'member', 'bls/release.dat': 'member', 'modeles.dat': 'model'}
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='wine is for other systems')
