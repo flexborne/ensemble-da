@@ -20,7 +20,7 @@ LAYER_BOTTOMS = np.array([25.0, 100.0, 500.0, 2000.0])
 DECOUPLED_BOXES = (1, 2, 3, 49, 50)
 HORIZONTAL_RADIUS = 100e3
 VERTICAL_RADIUS = 100.0
-TIME_RADIUS = 365.25                    # days: the analysis times are days since the series' origin
+TIME_RADIUS = 365.25                    # days: the analysis times are days since start_date
 
 BOXES = {int(r[0]): r[1:] for r in np.loadtxt(files(__package__) / 'boxes.csv', delimiter=',', skiprows=1)}
 """box -> (south, north, west, east, centre latitude, centre longitude), degrees."""

@@ -3,9 +3,9 @@ over the POSEIDON members of a folder.
 
     poseidon-web <communication folder> --poseidon <executable> [--workers N]
 
-Every member runs from its start state to the first measurement date; a new series with perturbed copies of the
-members parts the copies there. Then (ensemble_da in log space; measurements averaged in each box and layer; the
-localization of the validated experiment):
+Every member runs from its start state (or the model's own initial state) to the first measurement date, where
+with perturbed_copies it parts into its copies. Then (ensemble_da in log space; measurements averaged in each box
+and layer; the localization of the validated experiment):
     filter    run_sequential: at each measurement date the water states of all members are analysed, and every
               member continues from its own analysis;
     smoother  run_cycle(mode='smoother'), the scheme of the article: each measurement date before end_date is
@@ -20,8 +20,8 @@ Python_results gets, only when the whole calculation succeeded:
                                       output_step_days, end_date
     <member>/analysed_water.csv       the analysed water states at the measurement dates and the state at
                                       end_date that the next calculation of the series starts from
-    Intermediate_Poseidons/           those end_date states and Restart.json: the next calculation of the series
-                                      takes this folder as its own
+    Intermediate_Poseidons/           those end_date states: the next calculation of the series takes this
+                                      folder as its own
     analysis.json                     diagnostics of every analysis
 then Python_status.json and, last, Python_end.txt with the code (0 done, 1 input error, 2 run error), which is
 also the exit code.
@@ -41,7 +41,7 @@ from ensemble_da import generate_ensemble, member_forecast, run_cycle, run_seque
 from . import boxes, model
 from .job import read_job
 
-YEAR_DAYS = 365.25      # model time: years of this length since the series' origin; analysis time: days since it
+YEAR_DAYS = 365.25      # model time: years of this length; analysis time: days since start_date
 END, STATUS = 'Python_end.txt', 'Python_status.json'
 
 
@@ -77,7 +77,7 @@ def run_job(directory, installation) -> int:
 def calculate(job, installation, stage, work) -> None:
     """The calculation, its outputs written to `stage`; members run in `work`."""
     def days(day):
-        return float((day - job.origin).days)
+        return float((day - job.start).days)
 
     members = job.members
     for m, source in zip(members, job.sources):
@@ -85,25 +85,25 @@ def calculate(job, installation, stage, work) -> None:
     dates = sorted({m.date for m in job.measurements} | {job.end})
     times = [days(d) for d in dates]
     steps = range(job.output_step, (job.end - job.start).days, job.output_step) if job.output_step else ()
-    moments = sorted({*times, *(days(job.start) + k for k in steps)})
-    restarts = {days(job.start): list(job.starts)}        # day -> every member's restart state at that day
+    moments = sorted({*times, *(float(k) for k in steps)})
+    restarts = {0.0: list(job.starts)}                    # day -> every member's restart state at that day
     runs = [{} for _ in members]                           # member -> {day: result rows of its last run to it}
 
     def step(i, x, t_from, t_to):
         """Member i from day t_from, with water x (or from the model's own initial state), to day t_to."""
         end, rows = model.run(installation, work / members[i], restarts[t_from][i], x,
-                              [t / YEAR_DAYS for t in moments if t_from < t <= t_to])
+                              [job.start_time + t / YEAR_DAYS for t in moments if t_from < t <= t_to])
         restarts.setdefault(t_to, [None] * len(members))[i] = end
         runs[i][t_to] = rows
         return end.values
 
     rng = np.random.default_rng(job.seed)
     forecast = member_forecast(step, installation.workers)
-    fresh = job.starts[0] is None                          # a new series: from the model's own initial state
-    first = forecast(np.empty((0, len(members))) if fresh else np.column_stack([s.values for s in job.starts]),
-                     days(job.start), times[0])
+    own = job.starts[0] is None                            # no start states: the model's own initial state
+    first = forecast(np.empty((0, len(members))) if own else np.column_stack([s.values for s in job.starts]),
+                     0.0, times[0])
     state = restarts[times[0]][0]
-    if fresh and job.copies > 1:                           # the copies of each member part here
+    if job.copies > 1:                                     # the copies of each member part here
         sampler = boxes.perturbations(state.levels, *job.perturbation)
         first = np.column_stack([generate_ensemble(first[:, i], job.copies, sampler=sampler, transform='log',
                                                    rng=rng) for i in range(0, len(members), job.copies)])
@@ -132,8 +132,6 @@ def calculate(job, installation, stage, work) -> None:
         (stage / m / 'analysed_water.csv').write_text('Date,Box,LayerId,Value\n' + ''.join(
             f'{date_of[t]},{box},{layer},{value:.7g}\n'
             for t in times for (box, layer), value in zip(state.components(), analysed[t][:, i])), encoding='utf-8')
-    (restart / 'Restart.json').write_text(json.dumps({'date': job.end.isoformat(), 'origin': job.origin.isoformat(),
-                                                      'members': list(members)}), encoding='utf-8')
     (stage / 'analysis.json').write_text(json.dumps([{'date': date_of[t], **d} for t, d in diagnostics.items()],
                                                     indent=1), encoding='utf-8')
 

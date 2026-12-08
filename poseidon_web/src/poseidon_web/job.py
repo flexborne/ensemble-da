@@ -1,17 +1,22 @@
 """The communication folder of one calculation (one nuclide), as the web system prepares it.
 
-    Poseidon_parameters/<deposition>/<hydrology>/Proj.dat, BLS/     one ensemble member each
-    Intermediate_Poseidons/<deposition>/<hydrology>/Initconc.dat    restart states of a series, with Restart.json
+    Poseidon_parameters/<deposition>/<hydrology>/Proj.dat, BLS/     the model inputs of each ensemble member
+    Intermediate_Poseidons/<member>/Initconc.dat                    start states, if any
     General_parameters/General_parameters.dat                       settings, a JSON object
     General_parameters/Measurements.dat                             Date,DegN,DegE,Value and Depth or LayerId
+
+Every calculation starts the same way, a series' first one and its continuations alike. With start states, each
+member starts from its Initconc.dat at start_date, whose time stamp is the model time then, and the ensemble is
+the members of those states (<deposition>/<hydrology>, or the copies <deposition>/<hydrology>/<copy> an earlier
+calculation made). Without start states every member of Poseidon_parameters starts from the model's own initial
+state at model time 0.
 
 Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_gsd, the geometric standard deviation
 of a measurement error (default 1.3, as in the validated experiment); output_step_days, model output between the
 measurement dates; seed of the random perturbations; smoother_window_years, the half-width of the symmetric
-observation window of the smoother (0.25 in the article; without it: the filter); perturbed_copies of every member (default 1: the
-members as given), with perturbation_gsd and perturbation_radius_km of their water states. Without restart states the calculation
-starts from the model's own initial state at start_date (model time 0); with them, from those states at
-start_date, which must be the date in their Restart.json. Measurements lie after start_date, up to end_date.
+observation window of the smoother (0.25 in the article; without it: the filter); perturbed_copies (default 1),
+with perturbation_gsd and perturbation_radius_km: every member parts into that many copies in this calculation.
+Measurements lie after start_date, up to end_date.
 """
 from __future__ import annotations
 
@@ -43,16 +48,16 @@ class Job:
     root: Path
     start: date
     end: date
-    origin: date                              # model time 0: start_date of the series' first calculation
+    start_time: float                         # model time at start_date (years): the start states' stamp, or 0
     gsd: float
     output_step: int | None                   # days
     seed: int | None
     window: float | None                      # smoother: half-width of the observation window (years); None: filter
-    copies: int                               # perturbed copies of every member of the web system
+    copies: int                               # copies every member parts into in this calculation
     perturbation: tuple[float, float] | None  # (gsd, correlation radius in m) of the copies' water states
     members: tuple[str, ...]                  # '<deposition>/<hydrology>[/<copy>]', in numeric order
     sources: tuple[Path, ...]                 # the Poseidon_parameters folder of each member
-    starts: tuple[WaterState | None, ...]     # restart state of each member, or None: the model's own
+    starts: tuple[WaterState | None, ...]     # start state of each member, or None: the model's own
     measurements: tuple[Measurement, ...]
 
 
@@ -80,12 +85,12 @@ def read_job(root) -> Job:
         if not {'perturbation_gsd', 'perturbation_radius_km'} <= settings.keys():
             raise ValueError('perturbed_copies needs perturbation_gsd and perturbation_radius_km')
         perturbation = float(settings['perturbation_gsd']), float(settings['perturbation_radius_km']) * 1e3
-    sources = _members(root / 'Poseidon_parameters')
-    members = tuple(m.relative_to(root / 'Poseidon_parameters').as_posix() for m in sources)
+    inputs = _inputs(root / 'Poseidon_parameters')
+    members, starts, start_time = _starts(root / 'Intermediate_Poseidons', inputs)
+    sources = tuple(inputs[_input(m)] for m in members)
     if copies > 1:
         members = tuple(f'{m}/{c}' for m in members for c in range(1, copies + 1))
-        sources = tuple(s for s in sources for _ in range(copies))
-    origin, starts = _restart(root / 'Intermediate_Poseidons', start, members)
+        sources, starts = (tuple(x for x in xs for _ in range(copies)) for xs in (sources, starts))
     measurements = _measurements(general / 'Measurements.dat')
     outside = [m.date for m in measurements if not start < m.date <= end]
     if outside:
@@ -95,39 +100,48 @@ def read_job(root) -> Job:
     step, seed = (None if settings.get(k) is None else int(settings[k]) for k in ('output_step_days', 'seed'))
     if step is not None and step < 1:
         raise ValueError('output_step_days must be a positive number of days')
-    return Job(root, start, end, origin, float(settings.get('measurement_gsd', 1.3)), step, seed, window,
+    return Job(root, start, end, start_time, float(settings.get('measurement_gsd', 1.3)), step, seed, window,
                copies, perturbation, members, sources, starts, measurements)
 
 
-def _members(folder):
-    """The member folders <deposition>/<hydrology>, in numeric order."""
+def _input(member) -> str:
+    """The model inputs of a member: its <deposition>/<hydrology>."""
+    return '/'.join(member.split('/')[:2])
+
+
+def _numeric(member):
+    return [int(part) for part in member.split('/')]
+
+
+def _inputs(folder) -> dict:
+    """'<deposition>/<hydrology>' -> its folder, in numeric order."""
     def numbered(path):
         return sorted((p for p in path.iterdir() if p.is_dir() and p.name.isdigit()), key=lambda p: int(p.name))
-    members = tuple(h for d in numbered(folder) for h in numbered(d))
-    missing = [m.relative_to(folder).as_posix() for m in members
-               if not ((m / 'BLS').is_dir() and any(p.name.lower() == 'proj.dat' for p in m.iterdir()))]
-    if not members or missing:
-        raise ValueError(f'{folder} needs <deposition>/<hydrology> folders with Proj.dat and BLS (bad: {missing})')
-    return members
+    inputs = {h.relative_to(folder).as_posix(): h for d in numbered(folder) for h in numbered(d)}
+    bad = [m for m, path in inputs.items()
+           if not ((path / 'BLS').is_dir() and any(p.name.lower() == 'proj.dat' for p in path.iterdir()))]
+    if not inputs or bad:
+        raise ValueError(f'{folder} needs <deposition>/<hydrology> folders with Proj.dat and BLS (bad: {bad})')
+    return inputs
 
 
-def _restart(folder, start, members):
-    """(model time origin, restart state per member): from Restart.json and the Initconc.dat files, or none."""
-    if not (folder / 'Restart.json').is_file():
-        if folder.is_dir() and any(p.is_file() for p in folder.rglob('*')):
-            raise ValueError(f'{folder} has restart files but no Restart.json')
-        return start, (None,) * len(members)
-    info = json.loads((folder / 'Restart.json').read_text(encoding='utf-8'))
-    if read_date(info['date']) != start or tuple(info['members']) != members:
-        raise ValueError(f'the restart states are for {info["date"]} and members {info["members"]}; '
-                         f'start_date is {start} and the members are {list(members)}')
-    origin = read_date(info['origin'])
-    starts = tuple(read_state(folder / m / 'Initconc.dat') for m in members)
-    expected = (start - origin).days / 365.25
-    late = [m for m, s in zip(members, starts) if abs(s.time - expected) > 1e-6]
-    if late:
-        raise ValueError(f'restart states of {late} are not at model time {expected} ({start})')
-    return origin, starts
+def _starts(folder, inputs):
+    """(members, start state of each or None, model time at start_date) from the Initconc.dat files in `folder`."""
+    files = [p for p in folder.rglob('*') if p.is_file()] if folder.is_dir() else []
+    states = {p.parent.relative_to(folder).as_posix(): p for p in files if p.name.lower() == 'initconc.dat'}
+    if not states:
+        if files:
+            raise ValueError(f'{folder} has files but no Initconc.dat start states')
+        return tuple(inputs), (None,) * len(inputs), 0.0
+    members = tuple(sorted(states, key=_numeric))
+    unknown = [m for m in members if _input(m) not in inputs]
+    missing = [m for m in inputs if not any(_input(s) == m for s in members)]
+    if unknown or missing:
+        raise ValueError(f'start states without model inputs: {unknown}; model inputs without start states: {missing}')
+    starts = tuple(read_state(states[m]) for m in members)
+    if max(s.time for s in starts) - min(s.time for s in starts) > 1e-6:
+        raise ValueError(f'the start states are at different model times: {sorted({s.time for s in starts})}')
+    return members, starts, starts[0].time
 
 
 def _measurements(path):

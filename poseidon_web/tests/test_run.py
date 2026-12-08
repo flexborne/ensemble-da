@@ -4,7 +4,7 @@ import sys
 from dataclasses import replace
 
 import pytest
-from conftest import FAKE, MEASUREMENTS, MEMBERS, make_job
+from conftest import DATA, FAKE, MEASUREMENTS, MEMBERS, make_job
 
 from poseidon_web import main, run_job
 from poseidon_web.model import RESULT_FILES
@@ -42,8 +42,6 @@ def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, 
     water = analysed_water((results / '1' / '0' / 'analysed_water.csv').read_bytes())
     assert list(water) == ['1986-07-15', '1986-08-20', '1986-09-01'] and all(len(r) == 161 for r in water.values())
     assert water['1986-07-15'][3].startswith('1986-07-15,3,2,')
-    restart = json.loads((results / 'Intermediate_Poseidons' / 'Restart.json').read_text())
-    assert restart == {'date': '1986-09-01', 'origin': '1986-07-01', 'members': ['1/0', '1/1', '2/0', '2/1']}
     assert read_state(results / 'Intermediate_Poseidons' / '2' / '1' / 'Initconc.dat').time == pytest.approx(
         62 / 365.25, abs=1e-9)
     analyses = json.loads((results / 'analysis.json').read_text())
@@ -60,15 +58,25 @@ def test_series_continues_from_the_restart_states(tmp_path, installation):
                       measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
     shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons', second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0
-    restart = json.loads((second / 'Python_results' / 'Intermediate_Poseidons' / 'Restart.json').read_text())
-    assert restart['origin'] == '1986-07-01' and restart['date'] == '1986-09-01'
     times = [float(line.split()[0]) for line in
              (second / 'Python_results' / '1' / '1' / 'concsed.txt').read_text().splitlines()[2:]]
     assert times == pytest.approx([50 / 365.25, 62 / 365.25])
 
-    third = make_job(tmp_path / 'third', start_date='1986-07-20', end_date='1986-09-01')
-    shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons', third / 'Intermediate_Poseidons')
-    assert run_job(third, installation) == 1 and 'restart states are for 1986-08-01' in status(third)['message']
+
+def test_a_first_calculation_starts_from_given_states_and_parts_them_into_copies(tmp_path, installation):
+    root = make_job(tmp_path / 'job', members=MEMBERS[:2], end_date='1986-08-01', perturbed_copies=2,
+                    perturbation_gsd=1.5, perturbation_radius_km=300,
+                    measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0])
+    for d, h in MEMBERS[:2]:                                   # initial states from the web system: model time 0.5
+        (root / 'Intermediate_Poseidons' / str(d) / str(h)).mkdir(parents=True)
+        shutil.copy(DATA / 'Initconc.dat', root / 'Intermediate_Poseidons' / str(d) / str(h))
+    assert run_job(root, installation) == 0
+    results = root / 'Python_results'
+    restarts = results / 'Intermediate_Poseidons'
+    assert sorted(p.parent.relative_to(restarts).as_posix() for p in restarts.rglob('Initconc.dat')) == [
+        '1/0/1', '1/0/2', '1/1/1', '1/1/2']
+    rows = (results / '1' / '1' / '2' / 'concsed.txt').read_text().splitlines()[2:]
+    assert [float(row.split()[0]) for row in rows] == pytest.approx([0.5 + 14 / 365.25, 0.5 + 31 / 365.25])
 
 
 def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, installation):
@@ -92,15 +100,16 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
                      measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0], **copies)
     assert run_job(first, installation) == 0
     results = first / 'Python_results'
-    restart = json.loads((results / 'Intermediate_Poseidons' / 'Restart.json').read_text())
-    assert restart['members'] == ['1/0/1', '1/0/2', '1/0/3', '1/1/1', '1/1/2', '1/1/3']
     rows = [(results / '1' / '0' / str(c) / 'concsed.txt').read_text().splitlines()[2:] for c in (1, 2, 3)]
     # one run to the first measurement date (rows 07-11, 07-15), then three: 07-21, 07-31, 08-01
     assert rows[0][:2] == rows[1][:2] == rows[2][:2] and len({r[2] for r in rows}) == 3
     second = make_job(tmp_path / 'second', members=MEMBERS[:2], start_date='1986-08-01', end_date='1986-09-01',
-                      measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n', **copies)
+                      measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
     shutil.copytree(results / 'Intermediate_Poseidons', second / 'Intermediate_Poseidons')
-    assert run_job(second, installation) == 0
+    assert run_job(second, installation) == 0                  # the copies go on as members, none made again
+    assert sorted(p.relative_to(second / 'Python_results').as_posix()
+                  for p in (second / 'Python_results').glob('1/*/*/concsed.txt')) == [
+        f'1/{h}/{c}/concsed.txt' for h in (0, 1) for c in (1, 2, 3)]
 
 
 def test_parallel_members_give_the_serial_results(tmp_path, installation):
@@ -119,14 +128,14 @@ def test_parallel_members_give_the_serial_results(tmp_path, installation):
     ({'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/15,30.0,29.5,1.2,10\n'}, 'line 2: the point lies in no box'),
     ({'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/01,41.5,29.5,1.2,10\n'}, 'after start_date'),
     ({'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/15,41.5,29.5,0,10\n'}, 'positive'),
-    ({'restart': 'Initconc.dat'}, 'no Restart.json'),
+    ({'restart': '1/0'}, 'model inputs without start states: [\'1/1\', \'2/0\', \'2/1\']'),
 ])
 def test_input_errors_are_code_1(tmp_path, installation, change, message):
     root = make_job(tmp_path / 'job', **change.get('settings', {}),
                     **({'measurements': change['measurements']} if 'measurements' in change else {}))
-    if 'restart' in change:
-        (root / 'Intermediate_Poseidons' / '1' / '0').mkdir(parents=True)
-        (root / 'Intermediate_Poseidons' / '1' / '0' / change['restart']).write_text('')
+    if 'restart' in change:                                   # a start state for one member only
+        (root / 'Intermediate_Poseidons' / change['restart']).mkdir(parents=True)
+        shutil.copy(DATA / 'Initconc.dat', root / 'Intermediate_Poseidons' / change['restart'])
     assert run_job(root, installation) == 1
     assert message in status(root)['message'] and (root / 'Python_results' / 'Python_end.txt').read_text() == '1\n'
 
