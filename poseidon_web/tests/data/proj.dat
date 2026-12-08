@@ -1,0 +1,3 @@
+Cs-137     Element
+True       Initial (True: the initial concentrations are read from Initconc.dat)
+False      Dose

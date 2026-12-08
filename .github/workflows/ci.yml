@@ -44,6 +44,11 @@ jobs:
       - name: Run tests
         run: pytest -q -rs
 
+      - name: POSEIDON Web adapter tests (a stand-in model)
+        run: |
+          pip install ./poseidon_web
+          cd poseidon_web && pytest -q -rs
+
       - name: Example, independent-reference verification (fails above tolerance), benchmark smoke run
         if: matrix.full
         run: |
