@@ -72,7 +72,7 @@ def test_series_continues_from_the_restart_states(tmp_path, installation):
 
 
 def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, installation):
-    root = make_job(tmp_path / 'job', smoother_window_days=40, output_step_days=10)
+    root = make_job(tmp_path / 'job', smoother_window_years=0.11, output_step_days=10)       # +/- 40.2 days
     assert run_job(root, installation) == 0
     results = root / 'Python_results'
     analyses = json.loads((results / 'analysis.json').read_text())
@@ -112,8 +112,8 @@ def test_parallel_members_give_the_serial_results(tmp_path, installation):
 
 @pytest.mark.parametrize('change, message', [
     ({'settings': {'gsd': 1.3}}, 'unknown settings'),
-    ({'settings': {'smoother_window_days': 0}}, 'smoother_window_days must be positive'),
-    ({'settings': {'smoother_window_days': 30, 'end_date': '1986-07-15'},
+    ({'settings': {'smoother_window_years': 0}}, 'smoother_window_years must be positive'),
+    ({'settings': {'smoother_window_years': 0.25, 'end_date': '1986-07-15'},
       'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/15,41.5,29.5,1.2,10\n'}, 'there are none'),
     ({'settings': {'perturbed_copies': 2}}, 'needs perturbation_gsd and perturbation_radius_km'),
     ({'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/15,30.0,29.5,1.2,10\n'}, 'line 2: the point lies in no box'),

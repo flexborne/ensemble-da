@@ -7,8 +7,8 @@
 
 Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_gsd, the geometric standard deviation
 of a measurement error (default 1.3, as in the validated experiment); output_step_days, model output between the
-measurement dates; seed of the random perturbations; smoother_window_days, the half-width of the symmetric
-observation window of the smoother (without it: the filter); perturbed_copies of every member (default 1: the
+measurement dates; seed of the random perturbations; smoother_window_years, the half-width of the symmetric
+observation window of the smoother (0.25 in the article; without it: the filter); perturbed_copies of every member (default 1: the
 members as given), with perturbation_gsd and perturbation_radius_km of their water states. Without restart states the calculation
 starts from the model's own initial state at start_date (model time 0); with them, from those states at
 start_date, which must be the date in their Restart.json. Measurements lie after start_date, up to end_date.
@@ -24,7 +24,7 @@ from pathlib import Path
 from .boxes import boxes_at
 from .state import WaterState, read_state
 
-SETTINGS = {'start_date', 'end_date', 'measurement_gsd', 'output_step_days', 'seed', 'smoother_window_days',
+SETTINGS = {'start_date', 'end_date', 'measurement_gsd', 'output_step_days', 'seed', 'smoother_window_years',
             'perturbed_copies', 'perturbation_gsd', 'perturbation_radius_km'}
 
 
@@ -47,7 +47,7 @@ class Job:
     gsd: float
     output_step: int | None                   # days
     seed: int | None
-    window: float | None                      # smoother: half-width of the observation window (days); None: filter
+    window: float | None                      # smoother: half-width of the observation window (years); None: filter
     copies: int                               # perturbed copies of every member of the web system
     perturbation: tuple[float, float] | None  # (gsd, correlation radius in m) of the copies' water states
     members: tuple[str, ...]                  # '<deposition>/<hydrology>[/<copy>]', in numeric order
@@ -71,10 +71,10 @@ def read_job(root) -> Job:
     start, end = read_date(settings['start_date']), read_date(settings['end_date'])
     if not start < end:
         raise ValueError('end_date must be after start_date')
-    window = None if settings.get('smoother_window_days') is None else float(settings['smoother_window_days'])
+    window = None if settings.get('smoother_window_years') is None else float(settings['smoother_window_years'])
     copies = int(settings.get('perturbed_copies', 1))
     if window is not None and not window > 0 or copies < 1:
-        raise ValueError('smoother_window_days must be positive and perturbed_copies at least 1')
+        raise ValueError('smoother_window_years must be positive and perturbed_copies at least 1')
     perturbation = None
     if copies > 1:
         if not {'perturbation_gsd', 'perturbation_radius_km'} <= settings.keys():

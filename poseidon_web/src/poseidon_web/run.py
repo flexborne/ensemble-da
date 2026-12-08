@@ -9,7 +9,7 @@ localization of the validated experiment):
     filter    run_sequential: at each measurement date the water states of all members are analysed, and every
               member continues from its own analysis;
     smoother  run_cycle(mode='smoother'), the scheme of the article: each measurement date before end_date is
-              analysed with the measurements within +/- smoother_window_days (the full state at that date, the
+              analysed with the measurements within +/- smoother_window_years (the full state at that date, the
               measured components at the others), every member continues from that analysis, and end_date is
               forecast.
 The members of a forecast run in parallel (installation.workers).
@@ -114,7 +114,8 @@ def calculate(job, installation, stage, work) -> None:
         result = run_sequential(forecast, first, times, observations, **settings)
         analysed, diagnostics = result.filtered, result.diagnostics
     else:
-        result = run_cycle(forecast, first, times, observations, mode='smoother', window=job.window, **settings)
+        result = run_cycle(forecast, first, times, observations, mode='smoother', window=job.window * YEAR_DAYS,
+                           **settings)
         analysed = {**result.analyses, times[-1]: result.forecasts[times[-1]]}
         diagnostics = {s['time']: {**s['diagnostics'], 'window_times': sorted(date_of[w] for w in s['window'])}
                        for s in result.steps if s['step'] == 'analyze'}
