@@ -41,7 +41,7 @@ def observations(measurements, state, gsd) -> dict:
     log-normal errors of geometric standard deviation `gsd` (log-space covariance (ln gsd)^2 I)."""
     groups = {}
     for m in measurements:
-        layer = m.layer if m.layer is not None else layer_at(m.depth)
+        layer = layer_at(m.depth)
         for box in boxes_at(m.lat, m.lon):
             component = state.index(box, min(layer, state.levels[box - 1]))
             groups.setdefault(m.date, {}).setdefault(component, []).append(m.value)

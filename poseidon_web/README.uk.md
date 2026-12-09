@@ -134,12 +134,9 @@ CSV із заголовком, роздільник — кома, кодуван
 | `Date` | Дата виміру, `YYYY/MM/DD` або `YYYY-MM-DD`. |
 | `DegN`, `DegE` | Широта й довгота, градуси. |
 | `Value` | Концентрація у воді, більша за 0, в одиницях моделі (тих самих, що в `concwat_*`). |
-| `Depth` | Глибина, м. |
-| `LayerId` | Номер шару 1–4 замість глибини. |
+| `Depth` | Глибина, м. За нею адаптер визначає шар моделі. |
 
-Потрібна колонка `Depth` або `LayerId`; можна обидві. Якщо в рядку заповнено обидва поля, береться `LayerId`.
-
-| `LayerId` | Глибини | Середина шару (для локалізації) |
+| Шар | Глибини | Середина шару (для локалізації) |
 |---|---|---|
 | 1 | 0–25 м | 12,5 м |
 | 2 | 25–100 м | 62,5 м |
@@ -426,7 +423,7 @@ status = json.loads((job / 'Python_results' / 'Python_status.json').read_text())
 |---|---|
 | `read_job(root) -> Job` | Читає й перевіряє папку завдання. Помилки — `ValueError`, `KeyError` або `OSError` з описом, що не так. |
 | `Job` | `root`, `start`, `end`, `start_time` (модельний час на `start_date`: мітка стартових станів або 0), `gsd`, `output_step` (дні або `None`), `seed`, `window` (півширина вікна згладжувача в днях або `None` для фільтра), `copies`, `perturbation` (`(gsd, радіус у м)` або `None`), `members` (`'<випадіння>/<гідрологія>[/<копія>]'`), `sources` (папка `Poseidon_parameters` кожного члена), `starts` (стартовий стан з `Intermediate_Poseidons` або `None` на кожного члена), `measurements`. |
-| `Measurement` | `date`, `lat`, `lon`, `value`, `depth`, `layer`: один рядок `Measurements.dat`. |
+| `Measurement` | `date`, `lat`, `lon`, `value`, `depth` (м): один рядок `Measurements.dat`. |
 
 ### Прогони моделі (`poseidon_web.model`)
 

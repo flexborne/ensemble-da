@@ -65,7 +65,7 @@ def test_series_continues_from_the_states_of_a_date(tmp_path, installation, star
     first = make_job(tmp_path / 'first', end_date='1986-08-01', measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0])
     assert run_job(first, installation) == 0
     second = make_job(tmp_path / 'second', start_date=start, end_date='1986-09-01',
-                      measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
+                      measurements='Date,DegN,DegE,Value,Depth\n1986/08/20,41.5,31.0,1.1,50\n')
     shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons' / start, second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0
     times = [float(line.split()[0]) for line in
@@ -116,7 +116,7 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
     # one run to the first measurement date (rows 07-11, 07-15), then three: 07-21, 07-31, 08-01
     assert rows[0][:2] == rows[1][:2] == rows[2][:2] and len({r[2] for r in rows}) == 3
     second = make_job(tmp_path / 'second', members=MEMBERS[:2], start_date='1986-08-01', end_date='1986-09-01',
-                      measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
+                      measurements='Date,DegN,DegE,Value,Depth\n1986/08/20,41.5,31.0,1.1,50\n')
     shutil.copytree(results / 'Intermediate_Poseidons' / '1986-08-01', second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0                  # the copies go on as members, none made again
     assert sorted(p.relative_to(second / 'Python_results').as_posix()

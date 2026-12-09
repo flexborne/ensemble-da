@@ -3,7 +3,7 @@
     Poseidon_parameters/<deposition>/<hydrology>/Proj.dat, BLS/     the model inputs of each ensemble member
     Intermediate_Poseidons/<member>/Initconc.dat                    start states, if any
     General_parameters/General_parameters.dat                       settings, a JSON object
-    General_parameters/Measurements.dat                             Date,DegN,DegE,Value and Depth or LayerId
+    General_parameters/Measurements.dat                             Date,DegN,DegE,Value,Depth
 
 Every calculation starts the same way, a series' first one and its continuations alike. With start states, each
 member starts from its Initconc.dat at start_date, whose time stamp is the model time then, and the ensemble is
@@ -40,8 +40,7 @@ class Measurement:
     lat: float
     lon: float
     value: float
-    depth: float | None
-    layer: int | None
+    depth: float                              # metres
 
 
 @dataclass(frozen=True)
@@ -148,19 +147,15 @@ def _starts(folder, inputs):
 def _measurements(path):
     with path.open(newline='', encoding='utf-8-sig') as file:
         rows = csv.DictReader(file)
-        if not {'Date', 'DegN', 'DegE', 'Value'} <= set(rows.fieldnames or ()) or \
-                not {'Depth', 'LayerId'} & set(rows.fieldnames):
-            raise ValueError(f'{path.name} needs the columns Date,DegN,DegE,Value and Depth or LayerId')
+        if not {'Date', 'DegN', 'DegE', 'Value', 'Depth'} <= set(rows.fieldnames or ()):
+            raise ValueError(f'{path.name} needs the columns Date,DegN,DegE,Value,Depth')
         result = []
         for row in rows:
             try:
                 m = Measurement(read_date(row['Date']), float(row['DegN']), float(row['DegE']), float(row['Value']),
-                                float(row['Depth']) if row.get('Depth') else None,
-                                int(row['LayerId']) if row.get('LayerId') else None)
+                                float(row['Depth']))
                 if not m.value > 0:
                     raise ValueError('the value must be positive (log-normal errors)')
-                if m.depth is None and m.layer is None:
-                    raise ValueError('needs a Depth or a LayerId')
                 if not boxes_at(m.lat, m.lon):
                     raise ValueError('the point lies in no box of the model')
             except (TypeError, ValueError) as exc:

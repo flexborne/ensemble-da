@@ -36,8 +36,8 @@ def test_measurements_go_to_their_boxes_and_layers():
     state = read_state(DATA / 'Initconc.dat')
     lat, lon = BOXES[44][4:]                                   # box 44 has one water layer
     day = date(1986, 7, 15)
-    obs = observations([Measurement(day, 41.5, 29.5, 1.0, 10.0, None), Measurement(day, 41.5, 29.5, 3.0, None, 1),
-                        Measurement(day, lat, lon, 5.0, 1500.0, None)], state, 1.3)[day]
+    obs = observations([Measurement(day, 41.5, 29.5, 1.0, 10.0), Measurement(day, 41.5, 29.5, 3.0, 20.0),
+                        Measurement(day, lat, lon, 5.0, 1500.0)], state, 1.3)[day]
     np.testing.assert_array_equal(obs.indices, [state.index(4, 1), state.index(44, 1)])
     np.testing.assert_array_equal(obs.values, [2.0, 5.0])
     np.testing.assert_allclose(obs.covariance, np.log(1.3) ** 2 * np.eye(2))
