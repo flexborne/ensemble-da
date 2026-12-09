@@ -27,36 +27,31 @@ def status(root):
     return json.loads((root / 'Python_results' / 'Python_status.json').read_text())
 
 
-def analysed_water(content):
-    """date -> rows of an analysed_water.csv."""
-    dates = {}
-    for row in content.decode().splitlines()[1:]:
-        dates.setdefault(row.split(',')[0], []).append(row)
-    return dates
+def row_times(*paths):
+    """Model times of the rows of result files, one after another (rows keep 8 digits)."""
+    return [float(line.split()[0]) for path in paths for line in path.read_text().splitlines()[2:]]
 
 
-def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, installation):
+def test_calculation_publishes_a_folder_per_date_with_states_and_rows(tmp_path, installation):
     root = make_job(tmp_path / 'job')
     assert run_job(root, installation) == 0
     results = root / 'Python_results'
     assert (results / 'Python_end.txt').read_text() == '0\n' and status(root)['code'] == 0
-    lines = (results / '2' / '1' / 'concwat_1Lay.txt').read_text().splitlines()
-    times = [float(line.split()[0]) for line in lines[2:]]
-    # model time (rows keep 8 digits): 0.083 years after 1986-07-01 and after that, the measurement dates 07-15
-    # and 08-20, the end 09-01
-    assert times == pytest.approx([JUL15, START + 0.083, AUG20, START + 0.166, SEP01], abs=1e-4)
-    assert {p.name for p in (results / '1' / '0').iterdir()} == {*RESULT_FILES, 'analysed_water.csv'}
-    water = analysed_water((results / '1' / '0' / 'analysed_water.csv').read_bytes())
-    assert list(water) == ['1986-07-15', '1986-08-20', '1986-09-01'] and all(len(r) == 161 for r in water.values())
-    assert water['1986-07-15'][3].startswith('1986-07-15,3,2,')
-    states = results / 'Intermediate_Poseidons'               # every analysis date and end_date
-    assert sorted(p.name for p in states.iterdir()) == ['1986-07-15', '1986-08-20', '1986-09-01']
-    for day, time in (('1986-07-15', JUL15), ('1986-08-20', AUG20), ('1986-09-01', SEP01)):
-        state = read_state(states / day / '2' / '1' / 'Initconc.dat')
+    dates = ['1986-07-15', '1986-08-20', '1986-09-01']               # every measurement date and end_date
+    assert sorted(p.name for p in results.iterdir() if p.is_dir()) == dates
+    assert sorted(p.relative_to(results / dates[0]).as_posix() for p in (results / dates[0]).glob('*/*')) == [
+        f'{d}/{h}' for d, h in MEMBERS]
+    assert {p.name for p in (results / dates[0] / '1' / '0').iterdir()} == {'Initconc.dat', *RESULT_FILES}
+    # the rows of the run to each date, from the previous one: 0.083 years after 1986-07-01 and after that, the date
+    assert [row_times(results / d / '2' / '1' / 'concwat_1Lay.txt') for d in dates] == [
+        pytest.approx([JUL15], abs=1e-4), pytest.approx([START + 0.083, AUG20], abs=1e-4),
+        pytest.approx([START + 0.166, SEP01], abs=1e-4)]
+    for day, time, analysed in zip(dates, (JUL15, AUG20, SEP01), (True, True, False)):
+        state = read_state(results / day / '2' / '1' / 'Initconc.dat')
+        last = (results / day / '2' / '1' / 'concwat_1Lay.txt').read_text().splitlines()[-1]
+        forecast = np.array(last.split()[1:], dtype=float)           # the fake writes the whole state in each row
         assert state.time == pytest.approx(time, abs=1e-9)
-        analysed = [float(row.split(',')[3]) for row in analysed_water(
-            (results / '2' / '1' / 'analysed_water.csv').read_bytes())[day]]
-        np.testing.assert_allclose(state.values, analysed, rtol=1e-3)     # a state file keeps 4 digits
+        assert np.allclose(state.values, forecast, rtol=1e-3) != analysed     # a state file keeps 4 digits
     assert (results / 'crossdates.txt').read_text() == (
         'Date,ModelTime\n1986-07-15,1986.536986\n1986-08-20,1986.635616\n')    # 1986 + 196/365, 1986 + 232/365
     analyses = json.loads((results / 'analysis.json').read_text())
@@ -68,16 +63,16 @@ def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, 
 
 @pytest.mark.parametrize('start, month', [('1986-08-01', AUG01 + 0.083),  # end_date, or an analysis date
                                           ('1986-07-15', JUL15 + 0.083)])
-def test_series_continues_from_the_states_of_a_date(tmp_path, installation, start, month):
+def test_series_continues_from_the_folder_of_a_date(tmp_path, installation, start, month):
     first = make_job(tmp_path / 'first', end_date='1986-08-01', measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0])
     assert run_job(first, installation) == 0
     second = make_job(tmp_path / 'second', start_date=start, end_date='1986-09-01',
                       measurements='Date,DegN,DegE,Value,Depth\n1986/08/20,41.5,31.0,1.1,50\n')
-    shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons' / start, second / 'Intermediate_Poseidons')
+    shutil.copytree(first / 'Python_results' / start, second / 'Intermediate_Poseidons')     # the folder as it is
     assert run_job(second, installation) == 0
-    times = [float(line.split()[0]) for line in
-             (second / 'Python_results' / '1' / '1' / 'concwat_1Lay.txt').read_text().splitlines()[2:]]
-    assert times == pytest.approx(sorted([month, AUG20, SEP01]), abs=1e-4)
+    results = second / 'Python_results'
+    assert row_times(*(results / d / '1' / '1' / 'concwat_1Lay.txt' for d in ('1986-08-20', '1986-09-01'))) == (
+        pytest.approx(sorted([month, AUG20, SEP01]), abs=1e-4))
 
 
 def test_a_first_calculation_starts_from_given_states_and_parts_them_into_copies(tmp_path, installation):
@@ -89,11 +84,10 @@ def test_a_first_calculation_starts_from_given_states_and_parts_them_into_copies
         shutil.copy(DATA / 'Initconc.dat', root / 'Intermediate_Poseidons' / str(d) / str(h))
     assert run_job(root, installation) == 0
     results = root / 'Python_results'
-    restarts = results / 'Intermediate_Poseidons' / '1986-08-01'
-    assert sorted(p.parent.relative_to(restarts).as_posix() for p in restarts.rglob('Initconc.dat')) == [
-        '1/0/1', '1/0/2', '1/1/1', '1/1/2']
-    rows = (results / '1' / '1' / '2' / 'concwat_1Lay.txt').read_text().splitlines()[2:]
-    assert [float(row.split()[0]) for row in rows] == pytest.approx([JUL15, START + 0.083, AUG01], abs=1e-4)
+    assert sorted(p.parent.relative_to(results / '1986-08-01').as_posix()
+                  for p in (results / '1986-08-01').rglob('Initconc.dat')) == ['1/0/1', '1/0/2', '1/1/1', '1/1/2']
+    assert row_times(*(results / d / '1' / '1' / '2' / 'concwat_1Lay.txt' for d in ('1986-07-15', '1986-08-01'))) == (
+        pytest.approx([JUL15, START + 0.083, AUG01], abs=1e-4))
 
 
 def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, installation):
@@ -105,10 +99,10 @@ def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, insta
     assert [(a['date'], a['window_times'], a['n_obs']) for a in analyses] == [
         ('1986-07-15', ['1986-07-15', '1986-08-20'], 3), ('1986-08-20', ['1986-07-15', '1986-08-20', '1986-09-01'], 3)]
     assert all(a['residual_rms'] < a['innovation_rms'] for a in analyses)
-    times = [float(line.split()[0]) for line in (results / '2' / '1' / 'concwat_1Lay.txt').read_text().splitlines()[2:]]
+    dates = ['1986-07-15', '1986-08-20', '1986-09-01']
+    assert sorted(p.name for p in results.iterdir() if p.is_dir()) == dates
+    times = row_times(*(results / d / '2' / '1' / 'concwat_1Lay.txt' for d in dates))
     assert len(times) == 5 and times == sorted(times)       # the final run of each interval, once
-    assert list(analysed_water((results / '2' / '1' / 'analysed_water.csv').read_bytes())) == [
-        '1986-07-15', '1986-08-20', '1986-09-01']
     assert [line.split(',')[0] for line in (results / 'crossdates.txt').read_text().splitlines()[1:]] == [
         '1986-07-15', '1986-08-20']                          # end_date is forecast, not analysed
 
@@ -119,15 +113,16 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
                      measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0], **copies)
     assert run_job(first, installation) == 0
     results = first / 'Python_results'
-    rows = [(results / '1' / '0' / str(c) / 'concwat_1Lay.txt').read_text().splitlines()[2:] for c in (1, 2, 3)]
     # one run to the first measurement date (its row 07-15), then three: a month after 07-01, and 08-01
-    assert rows[0][0] == rows[1][0] == rows[2][0] and len({r[1] for r in rows}) == 3
+    shared, parted = ([(results / d / '1' / '0' / str(c) / 'concwat_1Lay.txt').read_text() for c in (1, 2, 3)]
+                      for d in ('1986-07-15', '1986-08-01'))
+    assert len(set(shared)) == 1 and len(set(parted)) == 3
     second = make_job(tmp_path / 'second', members=MEMBERS[:2], start_date='1986-08-01', end_date='1986-09-01',
                       measurements='Date,DegN,DegE,Value,Depth\n1986/08/20,41.5,31.0,1.1,50\n')
-    shutil.copytree(results / 'Intermediate_Poseidons' / '1986-08-01', second / 'Intermediate_Poseidons')
+    shutil.copytree(results / '1986-08-01', second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0                  # the copies go on as members, none made again
-    assert sorted(p.relative_to(second / 'Python_results').as_posix()
-                  for p in (second / 'Python_results').glob('1/*/*/concwat_1Lay.txt')) == [
+    assert sorted(p.relative_to(second / 'Python_results' / '1986-09-01').as_posix()
+                  for p in (second / 'Python_results' / '1986-09-01').glob('1/*/*/concwat_1Lay.txt')) == [
         f'1/{h}/{c}/concwat_1Lay.txt' for h in (0, 1) for c in (1, 2, 3)]
 
 

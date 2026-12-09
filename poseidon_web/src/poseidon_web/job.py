@@ -1,7 +1,7 @@
 """The communication folder of one calculation (one nuclide), as the web system prepares it.
 
     Poseidon_parameters/<deposition>/<hydrology>/Proj.dat, BLS/     the model inputs of each ensemble member
-    Intermediate_Poseidons/<member>/Initconc.dat                    start states, if any
+    Intermediate_Poseidons/<member>/Initconc.dat                    start states, if any (other files ignored)
     General_parameters/General_parameters.dat                       settings, a JSON object
     General_parameters/Measurements.dat                             Date,DegN,DegE,Value,Depth
 

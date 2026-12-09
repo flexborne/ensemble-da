@@ -14,15 +14,14 @@ and layer; the localization radii of the settings):
               forecast.
 The members of a forecast run in parallel (installation.workers).
 
-Python_results gets, only when the whole calculation succeeded:
-    <member>/<result files>           the model's rows over the whole period, from the final run of each interval:
-                                      every MONTH from start_date as in the web system's own calculations, at
-                                      the measurement dates (the forecast before the analysis) and at end_date
-    <member>/analysed_water.csv       the analysed water states at the measurement dates and the state at
-                                      end_date
-    Intermediate_Poseidons/<date>/    the states of all members at every measurement date (after its analysis)
-                                      and at end_date: a later calculation of the series takes one date's folder
-                                      as its Intermediate_Poseidons and that date as its start_date
+Python_results gets, only when the whole calculation succeeded, a folder for every measurement date and end_date:
+    <date>/<member>/Initconc.dat      the member's state at that date, after the analysis on a measurement date: a
+                                      later calculation of the series takes the date's folder as it is for its
+                                      Intermediate_Poseidons and that date as its start_date
+    <date>/<member>/<result files>    the model's rows of the final run to that date, from the previous date (or
+                                      start_date): every MONTH from start_date as in the web system's own
+                                      calculations, and the date itself (the forecast before the analysis)
+and
     crossdates.txt                    the analysis dates: Date,ModelTime
     analysis.json                     diagnostics of every analysis
 then Python_status.json and, last, Python_end.txt with the code (0 done, 1 input error, 2 run error), which is
@@ -124,19 +123,13 @@ def calculate(job, installation, stage, work) -> None:
         diagnostics = {s['time']: {**s['diagnostics'], 'window_times': sorted(date_of[w] for w in s['window'])}
                        for s in result.steps if s['step'] == 'analyze'}
 
-    restart = stage / 'Intermediate_Poseidons'
     for i, m in enumerate(members):
         for t in times:                                    # every measurement date and end_date
-            (restart / date_of[t] / m).mkdir(parents=True)
-            restarts[t][i].write(restart / date_of[t] / m / 'Initconc.dat', analysed[t][:, i])
-        (stage / m).mkdir(parents=True)
-        final = [runs[i][t] for t in sorted(runs[i])]
-        for name in installation.result_files:
-            rows = [row for files in final for row in files[name][1]]
-            (stage / m / name).write_text(''.join(final[0][name][0] + rows), encoding='latin-1')
-        (stage / m / 'analysed_water.csv').write_text('Date,Box,LayerId,Value\n' + ''.join(
-            f'{date_of[t]},{box},{layer},{value:.7g}\n'
-            for t in times for (box, layer), value in zip(state.components(), analysed[t][:, i])), encoding='utf-8')
+            folder = stage / date_of[t] / m
+            folder.mkdir(parents=True)
+            restarts[t][i].write(folder / 'Initconc.dat', analysed[t][:, i])
+            for name, (header, rows) in runs[i][t].items():
+                (folder / name).write_text(''.join(header + rows), encoding='latin-1')
     (stage / 'crossdates.txt').write_text('Date,ModelTime\n' + ''.join(
         f'{date_of[t]},{clock[t]:.10g}\n' for t in sorted(diagnostics)), encoding='utf-8')
     (stage / 'analysis.json').write_text(json.dumps([{'date': date_of[t], **d} for t, d in diagnostics.items()],
