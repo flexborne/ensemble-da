@@ -9,7 +9,8 @@ Every calculation starts the same way, a series' first one and its continuations
 member starts from its Initconc.dat at start_date, whose time stamp is the model time then, and the ensemble is
 the members of those states (<deposition>/<hydrology>, or the copies <deposition>/<hydrology>/<copy> an earlier
 calculation made). Without start states every member of Poseidon_parameters starts from the model's own initial
-state at model time 0.
+state at model time 0. The release series of the model inputs (BLS/rlprec<N>.dat, rlriv<N>.dat) begin at
+start_date.
 
 Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_gsd, the geometric standard deviation
 of a measurement error (default 1.3, as in the validated experiment); output_step_days, model output between the

@@ -1,0 +1,8 @@
+Characteristics	of	<<Cs-137>>	release	from	a	river	(synthetic)
+3	Nmsr,	quantity	of	STEADINESS	PERIODS
+1	Nboxriv,	quantity	of	river	boxes
+2	reltp	(1-point,	2-step	(interval))
+44	1	NumRejP,NumRejV,	planar	and	vertical	numbers	of	the	release	box
+0.1	0
+1	2
+1	1

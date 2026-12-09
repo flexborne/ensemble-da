@@ -4,11 +4,12 @@ from datetime import date
 
 import numpy as np
 import pytest
-from conftest import DATA
+from conftest import DATA, make_job
 
 from poseidon_web.boxes import BOXES, boxes_at, layer_at, localization, observations, perturbations
 from poseidon_web.job import Measurement
-from poseidon_web.model import Installation, installation, prepare, read_series, set_initial, set_moments
+from poseidon_web.model import (Installation, installation, prepare, read_series, run, set_initial, set_moments,
+                                shift_series)
 from poseidon_web.state import read_state
 
 
@@ -77,6 +78,35 @@ def test_period_files(tmp_path):
     assert b'\nFalse       Initial' in (tmp_path / 'proj.dat').read_bytes()
     set_initial(tmp_path / 'proj.dat', True)
     assert (tmp_path / 'proj.dat').read_bytes() == (DATA / 'proj.dat').read_bytes()
+
+
+def test_release_series_from_the_start_of_a_run(tmp_path):
+    source = DATA / 'rlriv1.dat'                               # steps: 0.1 year of 0, a year of 2, a year of 1
+    shift_series(source, tmp_path / 'same.dat', 0.0)
+    assert (tmp_path / 'same.dat').read_bytes() == source.read_bytes()
+    shift_series(source, tmp_path / 'later.dat', 0.35)
+    lines = (tmp_path / 'later.dat').read_bytes().split(b'\r\n')
+    assert lines[1].startswith(b'2\tNmsr') and lines[5:] == [b'0.75\t2', b'1\t1', b'']
+    with pytest.raises(ValueError, match='ends before'):
+        shift_series(source, tmp_path / 'after.dat', 2.1)
+    (tmp_path / 'two.dat').write_bytes(source.read_bytes().replace(b'1\tNboxriv', b'2\tNboxriv'))
+    with pytest.raises(ValueError, match='one box'):
+        shift_series(tmp_path / 'two.dat', tmp_path / 'after.dat', 0.35)
+
+
+def test_a_run_stopped_and_continued_equals_one_run(tmp_path, installation):
+    inputs = make_job(tmp_path / 'job') / 'Poseidon_parameters' / '1' / '0'
+    for name in ('whole', 'split'):
+        prepare(installation, inputs, tmp_path / name)
+    start = read_state(DATA / 'Initconc.dat')                  # model time 0.5, where the release series begin
+    whole, _ = run(installation, tmp_path / 'whole', start, start.values, [0.55, 0.9], 0.5)
+    half, _ = run(installation, tmp_path / 'split', start, start.values, [0.55], 0.5)
+    split, _ = run(installation, tmp_path / 'split', half, half.values, [0.9], 0.5)
+    np.testing.assert_allclose(split.values, whole.values, rtol=1e-3)      # a restart file keeps 4 digits
+    replayed, _ = run(installation, tmp_path / 'split', half, half.values, [0.9], 0.55)
+    assert not np.allclose(replayed.values, whole.values, rtol=1e-2)       # the series from its beginning again
+    again, _ = run(installation, tmp_path / 'split', start, start.values, [0.55], 0.5)
+    np.testing.assert_array_equal(again.values, half.values)               # every run shifts the series as given
 
 
 def test_member_files_replace_the_models_files_in_any_letter_case(tmp_path):

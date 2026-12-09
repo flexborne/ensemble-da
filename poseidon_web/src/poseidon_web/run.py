@@ -92,7 +92,7 @@ def calculate(job, installation, stage, work) -> None:
     def step(i, x, t_from, t_to):
         """Member i from day t_from, with water x (or from the model's own initial state), to day t_to."""
         end, rows = model.run(installation, work / members[i], restarts[t_from][i], x,
-                              [job.start_time + t / YEAR_DAYS for t in moments if t_from < t <= t_to])
+                              [job.start_time + t / YEAR_DAYS for t in moments if t_from < t <= t_to], job.start_time)
         restarts.setdefault(t_to, [None] * len(members))[i] = end
         runs[i][t_to] = rows
         return end.values

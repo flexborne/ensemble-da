@@ -1,7 +1,8 @@
 """A stand-in for POSEIDON in the tests: it reads and writes the same files in its work directory.
 
-Water: c(t) = c0 exp(-0.5 dt) + rate dt with the member's rate in BLS/rate.txt, from Initconc.dat (Initial = True)
-or from c0 = 1 at model time 0. A file BLS/fail makes it exit with code 3.
+Water: dc/dt = -0.5 c + rate + release(dt), with the member's rate in BLS/rate.txt and the release in the steps of
+BLS/rlriv1.dat, read from the start of the run as POSEIDON reads its release series; from Initconc.dat
+(Initial = True) or from c0 = 1 at model time 0. A file BLS/fail makes it exit with code 3.
 """
 import re
 import sys
@@ -29,9 +30,17 @@ def main():
     state = read_state(work / 'Initconc.dat' if restart else TEMPLATE)
     t0, c0 = (state.time, state.values) if restart else (0.0, np.ones(state.values.size))
     rate = float((work / 'BLS' / 'rate.txt').read_text())
+    series = (work / 'BLS' / 'rlriv1.dat').read_text(encoding='latin-1').splitlines()
+    steps = [[float(x) for x in line.split()[:2]] for line in series[5:5 + int(series[1].split()[0])]]
 
     def at(dt):
-        return c0 * np.exp(-0.5 * dt) + rate * dt
+        c, begin = c0 * np.exp(-0.5 * dt) + 2 * rate * (1 - np.exp(-0.5 * dt)), 0.0
+        for duration, release in steps:
+            end = min(begin + duration, dt)
+            if end > begin:
+                c = c + 2 * release * (np.exp(-0.5 * (dt - end)) - np.exp(-0.5 * (dt - begin)))
+            begin += duration
+        return c
 
     for name in RESULT_FILES:
         rows = ''.join(f'{t0 + dt:.7E} ' + ' '.join(f'{v:.7E}' for v in at(dt)) + '\n' for dt in offsets)

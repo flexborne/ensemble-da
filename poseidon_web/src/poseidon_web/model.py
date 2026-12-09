@@ -4,7 +4,9 @@ Checked with the model build of the archived experiment: with Initial = True in 
 restart state in Initconc.dat, whose time stamp is the start (model years); with Initial = False it starts from
 the model's own initial state at model time 0. BLS/release.dat lists the output moments (Nobs, then one offset
 in years from the start per line); the run ends at the last one, writes the water state to lastconc.xls and a
-row per moment to every result file.
+row per moment to every result file. The release series (BLS/rlprec<N>.dat from the atmosphere, rlriv<N>.dat from
+the rivers: steps of a duration in years and a release) are read from the start of every run too, so a run from a
+later state gets them shifted to its start.
 """
 from __future__ import annotations
 
@@ -28,6 +30,8 @@ RESULT_FILES = (
     'doses_ind_TOT.txt',
 )
 """The files the web system loads (preliminary agreements, item 2)."""
+RELEASE_SERIES = re.compile(r'rl(?:prec|riv)\d+\.dat', re.IGNORECASE)
+SERIES = '.release-series'                      # the member's release series as given, in its work directory
 
 
 @dataclass(frozen=True)
@@ -54,7 +58,7 @@ def installation(poseidon, workers=1) -> Installation:
 def prepare(installation, inputs, work) -> None:
     """A member's work directory: the installation, then the member's own files over it, each replacing the file
     of the same name in any letter case (a native build would otherwise find the installation's proj.dat beside
-    the member's Proj.dat)."""
+    the member's Proj.dat). The release series are kept as given for the runs to shift."""
     shutil.copytree(installation.model_dir, work)
     for source in sorted(Path(inputs).rglob('*')):
         if source.is_file():
@@ -64,15 +68,23 @@ def prepare(installation, inputs, work) -> None:
                 folder.mkdir(exist_ok=True)
             _file(folder, source.name).unlink(missing_ok=True)
             shutil.copy2(source, folder / source.name)
+    (work / SERIES).mkdir()
+    for path in _file(work, 'BLS').glob('*'):
+        if RELEASE_SERIES.fullmatch(path.name):
+            shutil.copy2(path, work / SERIES / path.name)
 
 
-def run(installation, work, start, values, moments):
+def run(installation, work, start, values, moments, series_start):
     """One run to the last of `moments` (model years, increasing): from `start` (the WaterState of the member's
-    last run, its concentrations replaced by `values`) or, with start None, from the model's own initial state.
+    last run, its concentrations replaced by `values`) or, with start None, from the model's own initial state;
+    the member's release series, which begin at model time `series_start`, from the start of the run on.
     Returns the water state at the end and {result file: (header lines, one row per moment)}."""
     t0 = 0.0 if start is None else start.time
+    bls = _file(work, 'BLS')
     set_initial(_file(work, 'Proj.dat'), start is not None)
-    set_moments(_file(work / 'BLS', 'release.dat'), [m - t0 for m in moments])
+    set_moments(_file(bls, 'release.dat'), [m - t0 for m in moments])
+    for source in (work / SERIES).iterdir():
+        shift_series(source, _file(bls, source.name), t0 - series_start)
     if start is not None:
         start.write(_file(work, 'Initconc.dat'), values)
     for name in ('lastconc.xls', *installation.result_files):
@@ -109,6 +121,30 @@ def set_moments(path, offsets) -> None:
     moments[-1] += '\t' + comment
     lines[k:k + old + 1] = [re.sub(r'^\s*\d+', str(len(offsets)), lines[k]), *moments]
     path.write_bytes(eol.join(lines).encode('latin-1'))
+
+
+def shift_series(source, target, years) -> None:
+    """A release series from `years` after its beginning on: title, Nmsr, the number of boxes, reltp (2: steps),
+    the box, then Nmsr steps of a duration in years and the release."""
+    text = source.read_bytes().decode('latin-1')
+    eol = '\r\n' if '\r\n' in text else '\n'
+    lines = text.split(eol)
+    n, boxes, kind = (int(lines[k].split()[0]) for k in (1, 2, 3))
+    if years and (boxes != 1 or kind != 2):
+        raise ValueError(f'{source}: only steps of a release into one box can be continued from a restart')
+    steps = []
+    for line in lines[5:5 + n]:
+        lead, duration, rest = re.match(r'(\s*)(\S+)(.*)', line).groups()
+        if float(duration) <= years + 1e-9:                # the step ended before this run
+            years -= float(duration)
+            continue
+        steps.append(f'{lead}{float(duration) - years:.10g}{rest}' if years else line)
+        years = 0.0
+    if not steps:
+        raise ValueError(f'{source}: the release series ends before this run')
+    lines[1] = re.sub(r'\d+', str(len(steps)), lines[1], count=1)
+    lines[5:5 + n] = steps
+    target.write_bytes(eol.join(lines).encode('latin-1'))
 
 
 def read_series(path, moments):

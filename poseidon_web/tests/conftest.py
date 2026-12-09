@@ -30,6 +30,7 @@ def make_job(root, measurements=MEASUREMENTS, members=MEMBERS, **settings):
         (folder / 'BLS').mkdir(parents=True)
         shutil.copy(DATA / 'proj.dat', folder / 'Proj.dat')
         shutil.copy(DATA / 'release.dat', folder / 'BLS' / 'release.dat')
+        shutil.copy(DATA / 'rlriv1.dat', folder / 'BLS' / 'rlriv1.dat')
         (folder / 'BLS' / 'rate.txt').write_text(str(0.2 * d + 0.1 * h))
     general = root / 'General_parameters'
     general.mkdir(parents=True)
