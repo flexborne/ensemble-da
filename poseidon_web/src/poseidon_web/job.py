@@ -13,8 +13,10 @@ start states every member of Poseidon_parameters starts from the model's own ini
 calculation of the web system does. The release series of the model inputs (BLS/rlprec<N>.dat, rlriv<N>.dat,
 rloth<N>.dat) begin at model time 0, as the web system writes them.
 
-Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_gsd, the geometric standard deviation
-of a measurement error (default 1.3, as in the validated experiment); seed of the random perturbations;
+Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_error, the relative error of a
+measurement, its log-normal geometric standard deviation being 1 + measurement_error (default 0.3: 1.3, as in the
+validated experiment); horizontal_radius_km, vertical_radius_m and time_radius_months of the localization
+(default 100 km, 100 m, 12 months, as in the validated experiment); seed of the random perturbations;
 smoother_window_years, the half-width of the symmetric observation window of the smoother (0.25 in the article;
 without it: the filter); perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
 member parts into that many copies in this calculation. Measurements lie after start_date, up to end_date.
@@ -30,8 +32,10 @@ from pathlib import Path
 from .boxes import boxes_at
 from .state import WaterState, read_state
 
-SETTINGS = {'start_date', 'end_date', 'measurement_gsd', 'seed', 'smoother_window_years', 'perturbed_copies',
-            'perturbation_gsd', 'perturbation_radius_km'}
+SETTINGS = {'start_date', 'end_date', 'measurement_error', 'horizontal_radius_km', 'vertical_radius_m',
+            'time_radius_months', 'seed', 'smoother_window_years', 'perturbed_copies', 'perturbation_gsd',
+            'perturbation_radius_km'}
+MONTH_DAYS = 365.25 / 12                  # the analysis times are days since start_date
 
 
 @dataclass(frozen=True)
@@ -49,7 +53,8 @@ class Job:
     start: date
     end: date
     start_time: float                         # model time at start_date: the start states' stamp, or model_time
-    gsd: float
+    gsd: float                                # geometric standard deviation of a measurement: 1 + measurement_error
+    radii: tuple[float, float, float]         # localization radii: horizontal (m), vertical (m), time (days)
     seed: int | None
     window: float | None                      # smoother: half-width of the observation window (years); None: filter
     copies: int                               # copies every member parts into in this calculation
@@ -105,9 +110,14 @@ def read_job(root) -> Job:
         raise ValueError(f'measurements must lie after start_date, up to end_date (got {outside[0]})')
     if window is not None and not any(m.date < end for m in measurements):
         raise ValueError('the smoother analyses the measurement dates before end_date, and there are none')
+    error = float(settings.get('measurement_error', 0.3))
+    radii = (float(settings.get('horizontal_radius_km', 100)) * 1e3, float(settings.get('vertical_radius_m', 100)),
+             float(settings.get('time_radius_months', 12)) * MONTH_DAYS)
+    if not error > 0 or not min(radii) > 0:
+        raise ValueError('measurement_error and the localization radii must be positive')
     seed = None if settings.get('seed') is None else int(settings['seed'])
-    return Job(root, start, end, start_time, float(settings.get('measurement_gsd', 1.3)), seed, window, copies,
-               perturbation, members, sources, starts, measurements)
+    return Job(root, start, end, start_time, 1 + error, radii, seed, window, copies, perturbation, members, sources,
+               starts, measurements)
 
 
 def _input(member) -> str:

@@ -5,7 +5,7 @@ over the POSEIDON members of a folder.
 
 Every member runs from its start state (or the model's own initial state) to the first measurement date, where
 with perturbed_copies it parts into its copies. Then (ensemble_da in log space; measurements averaged in each box
-and layer; the localization of the validated experiment):
+and layer; the localization radii of the settings):
     filter    run_sequential: at each measurement date the water states of all members are analysed, and every
               member continues from its own analysis;
     smoother  run_cycle(mode='smoother'), the scheme of the article: each measurement date before end_date is
@@ -112,7 +112,7 @@ def calculate(job, installation, stage, work) -> None:
         first = np.column_stack([generate_ensemble(first[:, i], job.copies, sampler=sampler, transform='log',
                                                    rng=rng) for i in range(0, len(members), job.copies)])
     observations = {days(d): o for d, o in boxes.observations(job.measurements, state, job.gsd).items()}
-    settings = {'localization': boxes.localization(state.levels), 'transform': 'log', 'rng': rng}
+    settings = {'localization': boxes.localization(state.levels, *job.radii), 'transform': 'log', 'rng': rng}
     date_of = {t: d.isoformat() for t, d in zip(times, dates)}
     if job.window is None:
         result = run_sequential(forecast, first, times, observations, **settings)

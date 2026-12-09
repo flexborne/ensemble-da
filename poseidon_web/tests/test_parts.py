@@ -7,7 +7,7 @@ import pytest
 from conftest import DATA, make_job
 
 from poseidon_web.boxes import BOXES, boxes_at, layer_at, localization, observations, perturbations
-from poseidon_web.job import Measurement
+from poseidon_web.job import MONTH_DAYS, Measurement, read_job
 from poseidon_web.model import (SERIES, Installation, installation, prepare, read_series, run, set_initial,
                                 set_moments, shift_series)
 from poseidon_web.state import read_state
@@ -62,6 +62,14 @@ def test_perturbations_are_log_normal_and_correlated_over_their_radius():
     i, j = state.index(4, 1), state.index(5, 1)                # centres 187 km apart: exp(-187 / 300)
     assert np.corrcoef(E[i], E[j])[0, 1] == pytest.approx(localization(state.levels, 300e3).matrix()[i, j], abs=0.03)
     assert abs(np.corrcoef(E[i], E[state.index(50, 1)])[0, 1]) < 0.03     # box 50 is decoupled
+
+
+def test_assimilation_settings(tmp_path):
+    default = read_job(make_job(tmp_path / 'default'))
+    assert default.gsd == 1.3 and default.radii == (100e3, 100.0, 12 * MONTH_DAYS)       # the validated experiment
+    job = read_job(make_job(tmp_path / 'set', measurement_error=0.05, horizontal_radius_km=500, vertical_radius_m=10,
+                            time_radius_months=0.5))
+    assert job.gsd == 1.05 and job.radii == (500e3, 10.0, 0.5 * MONTH_DAYS)
 
 
 def test_period_files(tmp_path):

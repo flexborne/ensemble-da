@@ -141,6 +141,7 @@ def test_parallel_members_give_the_serial_results(tmp_path, installation):
 @pytest.mark.parametrize('change, message', [
     ({'settings': {'gsd': 1.3}}, 'unknown settings'),
     ({'settings': {'smoother_window_years': 0}}, 'smoother_window_years must be positive'),
+    ({'settings': {'vertical_radius_m': 0}}, 'radii must be positive'),
     ({'settings': {'smoother_window_years': 0.25, 'end_date': '1986-07-15'},
       'measurements': 'Date,DegN,DegE,Value,Depth\n1986/07/15,41.5,29.5,1.2,10\n'}, 'there are none'),
     ({'settings': {'perturbed_copies': 2}}, 'needs perturbation_gsd and perturbation_radius_km'),
