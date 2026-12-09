@@ -23,13 +23,8 @@ import numpy as np
 
 from .state import read_state
 
-RESULT_FILES = (
-    'concbiol_Alg.txt', 'concbiol_Crs.txt', 'concbiol_NPF.txt', 'concbiol_PF.txt', 'concbiol_Zpl.txt',
-    'concbiol_BF.txt', 'concbiol_Bpf.txt', 'concbiol_Inv.txt', 'concbiol_Tpf.txt', 'concsed.txt',
-    'concwat_2lay.txt', 'concwat_3lay.txt', 'concwat_4lay.txt', 'concwat_1LaY.txt', 'concbiol_MOL.txt',
-    'doses_ind_TOT.txt',
-)
-"""The files the web system loads (preliminary agreements, item 2)."""
+RESULT_FILES = ('concwat_1Lay.txt', 'concwat_2Lay.txt', 'concwat_3Lay.txt', 'concwat_4Lay.txt')
+"""The files the web system loads: the concentrations in water of its 4 layers, named as the model writes them."""
 RELEASE_SERIES = re.compile(r'rl(?:prec|riv)\d+\.dat', re.IGNORECASE)
 SERIES = '.release-series'                      # the member's release series as given, in its work directory
 

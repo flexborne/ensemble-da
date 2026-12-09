@@ -35,7 +35,7 @@ def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, 
     assert run_job(root, installation) == 0
     results = root / 'Python_results'
     assert (results / 'Python_end.txt').read_text() == '0\n' and status(root)['code'] == 0
-    lines = (results / '2' / '1' / 'concwat_1LaY.txt').read_text().splitlines()
+    lines = (results / '2' / '1' / 'concwat_1Lay.txt').read_text().splitlines()
     times = [float(line.split()[0]) for line in lines[2:]]
     # every 10 days from 1986-07-01, the measurement dates 07-15 and 08-20, and the end 09-01
     assert len(times) == 8 and times[-1] == pytest.approx(62 / 365.25) and times == sorted(times)
@@ -69,7 +69,7 @@ def test_series_continues_from_the_states_of_a_date(tmp_path, installation, star
     shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons' / start, second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0
     times = [float(line.split()[0]) for line in
-             (second / 'Python_results' / '1' / '1' / 'concsed.txt').read_text().splitlines()[2:]]
+             (second / 'Python_results' / '1' / '1' / 'concwat_1Lay.txt').read_text().splitlines()[2:]]
     assert times == pytest.approx([50 / 365.25, 62 / 365.25])
 
 
@@ -85,7 +85,7 @@ def test_a_first_calculation_starts_from_given_states_and_parts_them_into_copies
     restarts = results / 'Intermediate_Poseidons' / '1986-08-01'
     assert sorted(p.parent.relative_to(restarts).as_posix() for p in restarts.rglob('Initconc.dat')) == [
         '1/0/1', '1/0/2', '1/1/1', '1/1/2']
-    rows = (results / '1' / '1' / '2' / 'concsed.txt').read_text().splitlines()[2:]
+    rows = (results / '1' / '1' / '2' / 'concwat_1Lay.txt').read_text().splitlines()[2:]
     assert [float(row.split()[0]) for row in rows] == pytest.approx([0.5 + 14 / 365.25, 0.5 + 31 / 365.25])
 
 
@@ -98,7 +98,7 @@ def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, insta
     assert [(a['date'], a['window_times'], a['n_obs']) for a in analyses] == [
         ('1986-07-15', ['1986-07-15', '1986-08-20'], 3), ('1986-08-20', ['1986-07-15', '1986-08-20', '1986-09-01'], 3)]
     assert all(a['residual_rms'] < a['innovation_rms'] for a in analyses)
-    times = [float(line.split()[0]) for line in (results / '2' / '1' / 'concsed.txt').read_text().splitlines()[2:]]
+    times = [float(line.split()[0]) for line in (results / '2' / '1' / 'concwat_1Lay.txt').read_text().splitlines()[2:]]
     assert len(times) == 8 and times == sorted(times)       # the final run of each interval, once
     assert list(analysed_water((results / '2' / '1' / 'analysed_water.csv').read_bytes())) == [
         '1986-07-15', '1986-08-20', '1986-09-01']
@@ -112,7 +112,7 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
                      measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0], **copies)
     assert run_job(first, installation) == 0
     results = first / 'Python_results'
-    rows = [(results / '1' / '0' / str(c) / 'concsed.txt').read_text().splitlines()[2:] for c in (1, 2, 3)]
+    rows = [(results / '1' / '0' / str(c) / 'concwat_1Lay.txt').read_text().splitlines()[2:] for c in (1, 2, 3)]
     # one run to the first measurement date (rows 07-11, 07-15), then three: 07-21, 07-31, 08-01
     assert rows[0][:2] == rows[1][:2] == rows[2][:2] and len({r[2] for r in rows}) == 3
     second = make_job(tmp_path / 'second', members=MEMBERS[:2], start_date='1986-08-01', end_date='1986-09-01',
@@ -120,8 +120,8 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
     shutil.copytree(results / 'Intermediate_Poseidons' / '1986-08-01', second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0                  # the copies go on as members, none made again
     assert sorted(p.relative_to(second / 'Python_results').as_posix()
-                  for p in (second / 'Python_results').glob('1/*/*/concsed.txt')) == [
-        f'1/{h}/{c}/concsed.txt' for h in (0, 1) for c in (1, 2, 3)]
+                  for p in (second / 'Python_results').glob('1/*/*/concwat_1Lay.txt')) == [
+        f'1/{h}/{c}/concwat_1Lay.txt' for h in (0, 1) for c in (1, 2, 3)]
 
 
 def test_parallel_members_give_the_serial_results(tmp_path, installation):
