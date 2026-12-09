@@ -3,6 +3,7 @@ import shutil
 import sys
 from dataclasses import replace
 
+import numpy as np
 import pytest
 from conftest import DATA, FAKE, MEASUREMENTS, MEMBERS, make_job
 
@@ -42,8 +43,16 @@ def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, 
     water = analysed_water((results / '1' / '0' / 'analysed_water.csv').read_bytes())
     assert list(water) == ['1986-07-15', '1986-08-20', '1986-09-01'] and all(len(r) == 161 for r in water.values())
     assert water['1986-07-15'][3].startswith('1986-07-15,3,2,')
-    assert read_state(results / 'Intermediate_Poseidons' / '2' / '1' / 'Initconc.dat').time == pytest.approx(
-        62 / 365.25, abs=1e-9)
+    states = results / 'Intermediate_Poseidons'               # every analysis date and end_date
+    assert sorted(p.name for p in states.iterdir()) == ['1986-07-15', '1986-08-20', '1986-09-01']
+    for day, days in (('1986-07-15', 14), ('1986-08-20', 50), ('1986-09-01', 62)):
+        state = read_state(states / day / '2' / '1' / 'Initconc.dat')
+        assert state.time == pytest.approx(days / 365.25, abs=1e-9)
+        analysed = [float(row.split(',')[3]) for row in analysed_water(
+            (results / '2' / '1' / 'analysed_water.csv').read_bytes())[day]]
+        np.testing.assert_allclose(state.values, analysed, rtol=1e-3)     # a state file keeps 4 digits
+    assert (results / 'crossdates.txt').read_text() == (
+        f'Date,ModelTime\n1986-07-15,{14 / 365.25:.10g}\n1986-08-20,{50 / 365.25:.10g}\n')
     analyses = json.loads((results / 'analysis.json').read_text())
     assert [a['date'] for a in analyses] == ['1986-07-15', '1986-08-20']
     assert [a['n_obs'] for a in analyses] == [2, 1] and all(a['n_members'] == 4 for a in analyses)
@@ -51,12 +60,13 @@ def test_calculation_publishes_results_restart_states_and_diagnostics(tmp_path, 
     assert not [p for p in root.iterdir() if p.name.startswith('.poseidon-web-')]
 
 
-def test_series_continues_from_the_restart_states(tmp_path, installation):
+@pytest.mark.parametrize('start', ['1986-08-01', '1986-07-15'])       # end_date, or an analysis date
+def test_series_continues_from_the_states_of_a_date(tmp_path, installation, start):
     first = make_job(tmp_path / 'first', end_date='1986-08-01', measurements=MEASUREMENTS.rsplit('1986/08/20', 1)[0])
     assert run_job(first, installation) == 0
-    second = make_job(tmp_path / 'second', start_date='1986-08-01', end_date='1986-09-01',
+    second = make_job(tmp_path / 'second', start_date=start, end_date='1986-09-01',
                       measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
-    shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons', second / 'Intermediate_Poseidons')
+    shutil.copytree(first / 'Python_results' / 'Intermediate_Poseidons' / start, second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0
     times = [float(line.split()[0]) for line in
              (second / 'Python_results' / '1' / '1' / 'concsed.txt').read_text().splitlines()[2:]]
@@ -72,7 +82,7 @@ def test_a_first_calculation_starts_from_given_states_and_parts_them_into_copies
         shutil.copy(DATA / 'Initconc.dat', root / 'Intermediate_Poseidons' / str(d) / str(h))
     assert run_job(root, installation) == 0
     results = root / 'Python_results'
-    restarts = results / 'Intermediate_Poseidons'
+    restarts = results / 'Intermediate_Poseidons' / '1986-08-01'
     assert sorted(p.parent.relative_to(restarts).as_posix() for p in restarts.rglob('Initconc.dat')) == [
         '1/0/1', '1/0/2', '1/1/1', '1/1/2']
     rows = (results / '1' / '1' / '2' / 'concsed.txt').read_text().splitlines()[2:]
@@ -92,6 +102,8 @@ def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, insta
     assert len(times) == 8 and times == sorted(times)       # the final run of each interval, once
     assert list(analysed_water((results / '2' / '1' / 'analysed_water.csv').read_bytes())) == [
         '1986-07-15', '1986-08-20', '1986-09-01']
+    assert [line.split(',')[0] for line in (results / 'crossdates.txt').read_text().splitlines()[1:]] == [
+        '1986-07-15', '1986-08-20']                          # end_date is forecast, not analysed
 
 
 def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_series(tmp_path, installation):
@@ -105,7 +117,7 @@ def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_se
     assert rows[0][:2] == rows[1][:2] == rows[2][:2] and len({r[2] for r in rows}) == 3
     second = make_job(tmp_path / 'second', members=MEMBERS[:2], start_date='1986-08-01', end_date='1986-09-01',
                       measurements='Date,DegN,DegE,Value,LayerId\n1986/08/20,41.5,31.0,1.1,2\n')
-    shutil.copytree(results / 'Intermediate_Poseidons', second / 'Intermediate_Poseidons')
+    shutil.copytree(results / 'Intermediate_Poseidons' / '1986-08-01', second / 'Intermediate_Poseidons')
     assert run_job(second, installation) == 0                  # the copies go on as members, none made again
     assert sorted(p.relative_to(second / 'Python_results').as_posix()
                   for p in (second / 'Python_results').glob('1/*/*/concsed.txt')) == [

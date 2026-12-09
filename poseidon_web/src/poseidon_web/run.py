@@ -19,9 +19,11 @@ Python_results gets, only when the whole calculation succeeded:
                                       at the measurement dates (the forecast before the analysis), every
                                       output_step_days, end_date
     <member>/analysed_water.csv       the analysed water states at the measurement dates and the state at
-                                      end_date that the next calculation of the series starts from
-    Intermediate_Poseidons/           those end_date states: the next calculation of the series takes this
-                                      folder as its own
+                                      end_date
+    Intermediate_Poseidons/<date>/    the states of all members at every measurement date (after its analysis)
+                                      and at end_date: a later calculation of the series takes one date's folder
+                                      as its Intermediate_Poseidons and that date as its start_date
+    crossdates.txt                    the analysis dates: Date,ModelTime
     analysis.json                     diagnostics of every analysis
 then Python_status.json and, last, Python_end.txt with the code (0 done, 1 input error, 2 run error), which is
 also the exit code.
@@ -122,8 +124,9 @@ def calculate(job, installation, stage, work) -> None:
 
     restart = stage / 'Intermediate_Poseidons'
     for i, m in enumerate(members):
-        (restart / m).mkdir(parents=True)
-        restarts[times[-1]][i].write(restart / m / 'Initconc.dat', analysed[times[-1]][:, i])
+        for t in times:                                    # every measurement date and end_date
+            (restart / date_of[t] / m).mkdir(parents=True)
+            restarts[t][i].write(restart / date_of[t] / m / 'Initconc.dat', analysed[t][:, i])
         (stage / m).mkdir(parents=True)
         final = [runs[i][t] for t in sorted(runs[i])]
         for name in installation.result_files:
@@ -132,6 +135,8 @@ def calculate(job, installation, stage, work) -> None:
         (stage / m / 'analysed_water.csv').write_text('Date,Box,LayerId,Value\n' + ''.join(
             f'{date_of[t]},{box},{layer},{value:.7g}\n'
             for t in times for (box, layer), value in zip(state.components(), analysed[t][:, i])), encoding='utf-8')
+    (stage / 'crossdates.txt').write_text('Date,ModelTime\n' + ''.join(
+        f'{date_of[t]},{job.start_time + t / YEAR_DAYS:.10g}\n' for t in sorted(diagnostics)), encoding='utf-8')
     (stage / 'analysis.json').write_text(json.dumps([{'date': date_of[t], **d} for t, d in diagnostics.items()],
                                                     indent=1), encoding='utf-8')
 
