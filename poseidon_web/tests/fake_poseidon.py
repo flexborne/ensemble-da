@@ -1,7 +1,7 @@
 """A stand-in for POSEIDON in the tests: it reads and writes the same files in its work directory.
 
 Water: dc/dt = -0.5 c + rate + release(dt), with the member's rate in BLS/rate.txt and the release in the steps of
-BLS/rlriv1.dat, read from the start of the run as POSEIDON reads its release series; from Initconc.dat
+BLS/rlriv1.dat, read from the start of the run as POSEIDON reads its release series; from initconc.dat
 (Initial = True) or from c0 = 1 at model time 0. A file BLS/fail makes it exit with code 3.
 """
 import re
@@ -27,7 +27,7 @@ def main():
     release = (work / 'BLS' / 'release.dat').read_text(encoding='latin-1').splitlines()
     k = next(i for i, line in enumerate(release) if 'Nobs' in line)
     offsets = [float(release[k + 1 + j].split()[0]) for j in range(int(release[k].split()[0]))]
-    state = read_state(work / 'Initconc.dat' if restart else TEMPLATE)
+    state = read_state(work / 'initconc.dat' if restart else TEMPLATE)
     t0, c0 = (state.time, state.values) if restart else (0.0, np.ones(state.values.size))
     rate = float((work / 'BLS' / 'rate.txt').read_text())
     series = (work / 'BLS' / 'rlriv1.dat').read_text(encoding='latin-1').splitlines()

@@ -16,8 +16,8 @@ The members of a forecast run in parallel (installation.workers).
 
 Python_results gets, only when the whole calculation succeeded:
     <member>/<result files>           the model's rows over the whole period, from the final run of each interval:
-                                      at the measurement dates (the forecast before the analysis), every
-                                      output_step_days, end_date
+                                      every MONTH from start_date as in the web system's own calculations, at
+                                      the measurement dates (the forecast before the analysis) and at end_date
     <member>/analysed_water.csv       the analysed water states at the measurement dates and the state at
                                       end_date
     Intermediate_Poseidons/<date>/    the states of all members at every measurement date (after its analysis)
@@ -41,9 +41,10 @@ import numpy as np
 from ensemble_da import generate_ensemble, member_forecast, run_cycle, run_sequential
 
 from . import boxes, model
-from .job import read_job
+from .job import model_time, read_job
 
-YEAR_DAYS = 365.25      # model time: years of this length; analysis time: days since start_date
+MONTH = 0.083           # model years between output moments, as the web system writes them
+YEAR_DAYS = 365.25      # analysis time: days since start_date; the smoother window: years of this length
 END, STATUS = 'Python_end.txt', 'Python_status.json'
 
 
@@ -86,15 +87,16 @@ def calculate(job, installation, stage, work) -> None:
         model.prepare(installation, source, work / m)
     dates = sorted({m.date for m in job.measurements} | {job.end})
     times = [days(d) for d in dates]
-    steps = range(job.output_step, (job.end - job.start).days, job.output_step) if job.output_step else ()
-    moments = sorted({*times, *(float(k) for k in steps)})
+    clock = {0.0: job.start_time, **{t: model_time(d) for t, d in zip(times, dates)}}    # day -> model time
+    months = int((clock[times[-1]] - job.start_time) / MONTH)
+    moments = sorted({*(clock[t] for t in times), *(job.start_time + k * MONTH for k in range(1, months + 1))})
     restarts = {0.0: list(job.starts)}                    # day -> every member's restart state at that day
     runs = [{} for _ in members]                           # member -> {day: result rows of its last run to it}
 
     def step(i, x, t_from, t_to):
         """Member i from day t_from, with water x (or from the model's own initial state), to day t_to."""
         end, rows = model.run(installation, work / members[i], restarts[t_from][i], x,
-                              [job.start_time + t / YEAR_DAYS for t in moments if t_from < t <= t_to], job.start_time)
+                              [m for m in moments if clock[t_from] < m <= clock[t_to]])
         restarts.setdefault(t_to, [None] * len(members))[i] = end
         runs[i][t_to] = rows
         return end.values
@@ -136,7 +138,7 @@ def calculate(job, installation, stage, work) -> None:
             f'{date_of[t]},{box},{layer},{value:.7g}\n'
             for t in times for (box, layer), value in zip(state.components(), analysed[t][:, i])), encoding='utf-8')
     (stage / 'crossdates.txt').write_text('Date,ModelTime\n' + ''.join(
-        f'{date_of[t]},{job.start_time + t / YEAR_DAYS:.10g}\n' for t in sorted(diagnostics)), encoding='utf-8')
+        f'{date_of[t]},{clock[t]:.10g}\n' for t in sorted(diagnostics)), encoding='utf-8')
     (stage / 'analysis.json').write_text(json.dumps([{'date': date_of[t], **d} for t, d in diagnostics.items()],
                                                     indent=1), encoding='utf-8')
 

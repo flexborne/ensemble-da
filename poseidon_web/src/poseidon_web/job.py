@@ -5,19 +5,19 @@
     General_parameters/General_parameters.dat                       settings, a JSON object
     General_parameters/Measurements.dat                             Date,DegN,DegE,Value,Depth
 
-Every calculation starts the same way, a series' first one and its continuations alike. With start states, each
-member starts from its Initconc.dat at start_date, whose time stamp is the model time then, and the ensemble is
-the members of those states (<deposition>/<hydrology>, or the copies <deposition>/<hydrology>/<copy> an earlier
-calculation made). Without start states every member of Poseidon_parameters starts from the model's own initial
-state at model time 0. The release series of the model inputs (BLS/rlprec<N>.dat, rlriv<N>.dat) begin at
-start_date.
+Model time is POSEIDON Web's: calendar years, counted as in model_time. Every calculation starts the same way, a
+series' first one and its continuations alike. With start states, each member starts from its Initconc.dat at
+start_date, whose time stamp is the model time then, and the ensemble is the members of those states
+(<deposition>/<hydrology>, or the copies <deposition>/<hydrology>/<copy> an earlier calculation made). Without
+start states every member of Poseidon_parameters starts from the model's own initial state at model time 0, as a
+calculation of the web system does. The release series of the model inputs (BLS/rlprec<N>.dat, rlriv<N>.dat,
+rloth<N>.dat) begin at model time 0, as the web system writes them.
 
 Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_gsd, the geometric standard deviation
-of a measurement error (default 1.3, as in the validated experiment); output_step_days, model output between the
-measurement dates; seed of the random perturbations; smoother_window_years, the half-width of the symmetric
-observation window of the smoother (0.25 in the article; without it: the filter); perturbed_copies (default 1),
-with perturbation_gsd and perturbation_radius_km: every member parts into that many copies in this calculation.
-Measurements lie after start_date, up to end_date.
+of a measurement error (default 1.3, as in the validated experiment); seed of the random perturbations;
+smoother_window_years, the half-width of the symmetric observation window of the smoother (0.25 in the article;
+without it: the filter); perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
+member parts into that many copies in this calculation. Measurements lie after start_date, up to end_date.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ from pathlib import Path
 from .boxes import boxes_at
 from .state import WaterState, read_state
 
-SETTINGS = {'start_date', 'end_date', 'measurement_gsd', 'output_step_days', 'seed', 'smoother_window_years',
-            'perturbed_copies', 'perturbation_gsd', 'perturbation_radius_km'}
+SETTINGS = {'start_date', 'end_date', 'measurement_gsd', 'seed', 'smoother_window_years', 'perturbed_copies',
+            'perturbation_gsd', 'perturbation_radius_km'}
 
 
 @dataclass(frozen=True)
@@ -48,9 +48,8 @@ class Job:
     root: Path
     start: date
     end: date
-    start_time: float                         # model time at start_date (years): the start states' stamp, or 0
+    start_time: float                         # model time at start_date: the start states' stamp, or model_time
     gsd: float
-    output_step: int | None                   # days
     seed: int | None
     window: float | None                      # smoother: half-width of the observation window (years); None: filter
     copies: int                               # copies every member parts into in this calculation
@@ -63,6 +62,12 @@ class Job:
 
 def read_date(text) -> date:
     return date.fromisoformat(text.replace('/', '-'))
+
+
+def model_time(day: date) -> float:
+    """The model time at the start of a day as POSEIDON Web counts it: the year plus the day of the year (1 on
+    1 January) over 365."""
+    return day.year + day.timetuple().tm_yday / 365
 
 
 def read_job(root) -> Job:
@@ -86,7 +91,10 @@ def read_job(root) -> Job:
             raise ValueError('perturbed_copies needs perturbation_gsd and perturbation_radius_km')
         perturbation = float(settings['perturbation_gsd']), float(settings['perturbation_radius_km']) * 1e3
     inputs = _inputs(root / 'Poseidon_parameters')
-    members, starts, start_time = _starts(root / 'Intermediate_Poseidons', inputs)
+    members, starts, stamp = _starts(root / 'Intermediate_Poseidons', inputs)
+    start_time = model_time(start) if stamp is None else stamp
+    if abs(start_time - model_time(start)) > 0.5 / 365:
+        raise ValueError(f'the start states are at model time {stamp:.4f}, start_date at {model_time(start):.4f}')
     sources = tuple(inputs[_input(m)] for m in members)
     if copies > 1:
         members = tuple(f'{m}/{c}' for m in members for c in range(1, copies + 1))
@@ -97,11 +105,9 @@ def read_job(root) -> Job:
         raise ValueError(f'measurements must lie after start_date, up to end_date (got {outside[0]})')
     if window is not None and not any(m.date < end for m in measurements):
         raise ValueError('the smoother analyses the measurement dates before end_date, and there are none')
-    step, seed = (None if settings.get(k) is None else int(settings[k]) for k in ('output_step_days', 'seed'))
-    if step is not None and step < 1:
-        raise ValueError('output_step_days must be a positive number of days')
-    return Job(root, start, end, start_time, float(settings.get('measurement_gsd', 1.3)), step, seed, window,
-               copies, perturbation, members, sources, starts, measurements)
+    seed = None if settings.get('seed') is None else int(settings['seed'])
+    return Job(root, start, end, start_time, float(settings.get('measurement_gsd', 1.3)), seed, window, copies,
+               perturbation, members, sources, starts, measurements)
 
 
 def _input(member) -> str:
@@ -126,13 +132,13 @@ def _inputs(folder) -> dict:
 
 
 def _starts(folder, inputs):
-    """(members, start state of each or None, model time at start_date) from the Initconc.dat files in `folder`."""
+    """(members, start state of each or None, their model time or None) from the Initconc.dat files in `folder`."""
     files = [p for p in folder.rglob('*') if p.is_file()] if folder.is_dir() else []
     states = {p.parent.relative_to(folder).as_posix(): p for p in files if p.name.lower() == 'initconc.dat'}
     if not states:
         if files:
             raise ValueError(f'{folder} has files but no Initconc.dat start states')
-        return tuple(inputs), (None,) * len(inputs), 0.0
+        return tuple(inputs), (None,) * len(inputs), None
     members = tuple(sorted(states, key=_numeric))
     unknown = [m for m in members if _input(m) not in inputs]
     missing = [m for m in inputs if not any(_input(s) == m for s in members)]

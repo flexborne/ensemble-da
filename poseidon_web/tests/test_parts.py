@@ -8,14 +8,14 @@ from conftest import DATA, make_job
 
 from poseidon_web.boxes import BOXES, boxes_at, layer_at, localization, observations, perturbations
 from poseidon_web.job import Measurement
-from poseidon_web.model import (Installation, installation, prepare, read_series, run, set_initial, set_moments,
-                                shift_series)
+from poseidon_web.model import (SERIES, Installation, installation, prepare, read_series, run, set_initial,
+                                set_moments, shift_series)
 from poseidon_web.state import read_state
 
 
 def test_restart_file_round_trip_changes_only_the_water_values(tmp_path):
     state = read_state(DATA / 'Initconc.dat')
-    assert state.values.size == sum(state.levels) == 161 and state.time == 0.5
+    assert state.values.size == sum(state.levels) == 161 and state.time == 1986.49863013699
     assert state.levels[:3] == (1, 1, 3) and state.index(3, 2) == 3 and state.components()[3] == (3, 2)
     values = state.values.copy()
     values[state.index(3, 2)] = 12.5
@@ -81,45 +81,47 @@ def test_period_files(tmp_path):
 
 
 def test_release_series_from_the_start_of_a_run(tmp_path):
-    source = DATA / 'rlriv1.dat'                               # steps: 0.1 year of 0, a year of 2, a year of 1
+    source = DATA / 'rlriv1.dat'                     # steps from model time 0: 1986.6 years of 0, a year of 2, of 1
     shift_series(source, tmp_path / 'same.dat', 0.0)
     assert (tmp_path / 'same.dat').read_bytes() == source.read_bytes()
-    shift_series(source, tmp_path / 'later.dat', 0.35)
+    shift_series(source, tmp_path / 'later.dat', 1986.95)
     lines = (tmp_path / 'later.dat').read_bytes().split(b'\r\n')
-    assert lines[1].startswith(b'2\tNmsr') and lines[5:] == [b'0.75\t2', b'1\t1', b'']
+    assert lines[1].startswith(b'2\tNmsr') and lines[5:] == [b'0.65\t2', b'1\t1', b'']
     with pytest.raises(ValueError, match='ends before'):
-        shift_series(source, tmp_path / 'after.dat', 2.1)
+        shift_series(source, tmp_path / 'after.dat', 1988.7)
     (tmp_path / 'two.dat').write_bytes(source.read_bytes().replace(b'1\tNboxriv', b'2\tNboxriv'))
     with pytest.raises(ValueError, match='one box'):
-        shift_series(tmp_path / 'two.dat', tmp_path / 'after.dat', 0.35)
+        shift_series(tmp_path / 'two.dat', tmp_path / 'after.dat', 1986.95)
 
 
 def test_a_run_stopped_and_continued_equals_one_run(tmp_path, installation):
     inputs = make_job(tmp_path / 'job') / 'Poseidon_parameters' / '1' / '0'
     for name in ('whole', 'split'):
         prepare(installation, inputs, tmp_path / name)
-    start = read_state(DATA / 'Initconc.dat')                  # model time 0.5, where the release series begin
-    whole, _ = run(installation, tmp_path / 'whole', start, start.values, [0.55, 0.9], 0.5)
-    half, _ = run(installation, tmp_path / 'split', start, start.values, [0.55], 0.5)
-    split, _ = run(installation, tmp_path / 'split', half, half.values, [0.9], 0.5)
+    start = read_state(DATA / 'Initconc.dat')                  # model time 1986.4986; the release from 1986.6 on
+    whole, _ = run(installation, tmp_path / 'whole', start, start.values, [1986.55, 1986.9])
+    half, _ = run(installation, tmp_path / 'split', start, start.values, [1986.55])
+    split, _ = run(installation, tmp_path / 'split', half, half.values, [1986.9])
     np.testing.assert_allclose(split.values, whole.values, rtol=1e-3)      # a restart file keeps 4 digits
-    replayed, _ = run(installation, tmp_path / 'split', half, half.values, [0.9], 0.55)
-    assert not np.allclose(replayed.values, whole.values, rtol=1e-2)       # the series from its beginning again
-    again, _ = run(installation, tmp_path / 'split', start, start.values, [0.55], 0.5)
+    again, _ = run(installation, tmp_path / 'split', start, start.values, [1986.55])
     np.testing.assert_array_equal(again.values, half.values)               # every run shifts the series as given
+    series = tmp_path / 'whole' / SERIES / 'rlriv1.dat'
+    series.write_bytes(series.read_bytes().replace(b'\r\n1\t2\r\n1\t1', b'\r\n1\t0\r\n1\t0'))
+    quiet, _ = run(installation, tmp_path / 'whole', start, start.values, [1986.55, 1986.9])
+    assert not np.allclose(quiet.values, whole.values, rtol=1e-2)          # the release falls inside the run
 
 
-def test_member_files_replace_the_models_files_in_any_letter_case(tmp_path):
+def test_member_files_replace_the_models_files_in_any_letter_case_keeping_its_spelling(tmp_path):
     model, member, work = tmp_path / 'model', tmp_path / 'member', tmp_path / 'work'
     (model / 'bls').mkdir(parents=True)
     (member / 'BLS').mkdir(parents=True)
     for path, text in ((model / 'proj.dat', 'model'), (model / 'bls' / 'RELEASE.DAT', 'model'),
                        (model / 'modeles.dat', 'model'), (member / 'Proj.dat', 'member'),
-                       (member / 'BLS' / 'release.dat', 'member')):
+                       (member / 'BLS' / 'release.dat', 'member'), (member / 'BLS' / 'kijBLSrp.dat', 'member')):
         path.write_text(text)
     prepare(Installation(model, ('true',)), member, work)
     assert {p.relative_to(work).as_posix(): p.read_text() for p in work.rglob('*') if p.is_file()} == {
-        'Proj.dat': 'member', 'bls/release.dat': 'member', 'modeles.dat': 'model'}
+        'proj.dat': 'member', 'bls/RELEASE.DAT': 'member', 'bls/kijBLSrp.dat': 'member', 'modeles.dat': 'model'}
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='wine is for other systems')

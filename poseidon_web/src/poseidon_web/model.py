@@ -5,8 +5,8 @@ restart state in Initconc.dat, whose time stamp is the start (model years); with
 the model's own initial state at model time 0. BLS/release.dat lists the output moments (Nobs, then one offset
 in years from the start per line); the run ends at the last one, writes the water state to lastconc.xls and a
 row per moment to every result file. The release series (BLS/rlprec<N>.dat from the atmosphere, rlriv<N>.dat from
-the rivers: steps of a duration in years and a release) are read from the start of every run too, so a run from a
-later state gets them shifted to its start.
+the rivers, rloth<N>.dat other releases: steps of a duration in years and a release) begin at model time 0 and
+are read from the start of every run too, so a run from a later state gets them shifted to its start.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .state import read_state
 
 RESULT_FILES = ('concwat_1Lay.txt', 'concwat_2Lay.txt', 'concwat_3Lay.txt', 'concwat_4Lay.txt')
 """The files the web system loads: the concentrations in water of its 4 layers, named as the model writes them."""
-RELEASE_SERIES = re.compile(r'rl(?:prec|riv)\d+\.dat', re.IGNORECASE)
+RELEASE_SERIES = re.compile(r'rl(?:prec|riv|oth)\d+\.dat', re.IGNORECASE)
 SERIES = '.release-series'                      # the member's release series as given, in its work directory
 
 
@@ -52,8 +52,8 @@ def installation(poseidon, workers=1) -> Installation:
 
 def prepare(installation, inputs, work) -> None:
     """A member's work directory: the installation, then the member's own files over it, each replacing the file
-    of the same name in any letter case (a native build would otherwise find the installation's proj.dat beside
-    the member's Proj.dat). The release series are kept as given for the runs to shift."""
+    of the same name in any letter case under the installation's spelling (a native build opens proj.dat and
+    initconc.dat as it spells them). The release series are kept as given for the runs to shift."""
     shutil.copytree(installation.model_dir, work)
     for source in sorted(Path(inputs).rglob('*')):
         if source.is_file():
@@ -61,27 +61,26 @@ def prepare(installation, inputs, work) -> None:
             for part in source.relative_to(inputs).parent.parts:
                 folder = _file(folder, part)
                 folder.mkdir(exist_ok=True)
-            _file(folder, source.name).unlink(missing_ok=True)
-            shutil.copy2(source, folder / source.name)
+            shutil.copy2(source, _file(folder, source.name))
     (work / SERIES).mkdir()
     for path in _file(work, 'BLS').glob('*'):
         if RELEASE_SERIES.fullmatch(path.name):
             shutil.copy2(path, work / SERIES / path.name)
 
 
-def run(installation, work, start, values, moments, series_start):
+def run(installation, work, start, values, moments):
     """One run to the last of `moments` (model years, increasing): from `start` (the WaterState of the member's
-    last run, its concentrations replaced by `values`) or, with start None, from the model's own initial state;
-    the member's release series, which begin at model time `series_start`, from the start of the run on.
-    Returns the water state at the end and {result file: (header lines, one row per moment)}."""
+    last run, its concentrations replaced by `values`) or, with start None, from the model's own initial state at
+    model time 0; the member's release series from the start of the run on. Returns the water state at the end and
+    {result file: (header lines, one row per moment)}."""
     t0 = 0.0 if start is None else start.time
     bls = _file(work, 'BLS')
     set_initial(_file(work, 'Proj.dat'), start is not None)
     set_moments(_file(bls, 'release.dat'), [m - t0 for m in moments])
     for source in (work / SERIES).iterdir():
-        shift_series(source, _file(bls, source.name), t0 - series_start)
+        shift_series(source, _file(bls, source.name), t0)
     if start is not None:
-        start.write(_file(work, 'Initconc.dat'), values)
+        start.write(_file(work, 'initconc.dat'), values)
     for name in ('lastconc.xls', *installation.result_files):
         _file(work, name).unlink(missing_ok=True)
     code, log = _execute(installation.command, work, installation.terminal)
@@ -112,7 +111,7 @@ def set_moments(path, offsets) -> None:
     k = next(i for i, line in enumerate(lines) if 'Nobs' in line)
     old = int(lines[k].split()[0])
     comment = lines[k + old].partition('\t')[2]          # what follows the last moment: its description
-    moments = [f'{x:.12g}' for x in offsets]
+    moments = [f'{x:.15g}' for x in offsets]
     moments[-1] += '\t' + comment
     lines[k:k + old + 1] = [re.sub(r'^\s*\d+', str(len(offsets)), lines[k]), *moments]
     path.write_bytes(eol.join(lines).encode('latin-1'))
