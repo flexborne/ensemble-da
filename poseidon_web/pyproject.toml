@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "poseidon-web"
+version = "0.1.0"
+description = "POSEIDON Web calculations with ensemble data assimilation (ensemble-da)"
+requires-python = ">=3.11"
+dependencies = ["ensemble-da>=0.2", "numpy>=1.24"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+poseidon-web = "poseidon_web.run:main"
+
+[tool.setuptools.package-data]
+poseidon_web = ["boxes.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

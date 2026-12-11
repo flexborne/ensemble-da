@@ -19,6 +19,9 @@ jobs:
           - os: macos-latest
             python-version: '3.12'
             deps: latest
+          - os: windows-latest
+            python-version: '3.12'
+            deps: latest
           - os: ubuntu-latest
             python-version: '3.11'
             deps: oldest
@@ -43,6 +46,11 @@ jobs:
 
       - name: Run tests
         run: pytest -q -rs
+
+      - name: POSEIDON Web adapter tests (a stand-in model)
+        run: |
+          pip install ./poseidon_web
+          cd poseidon_web && pytest -q -rs
 
       - name: Example, independent-reference verification (fails above tolerance), benchmark smoke run
         if: matrix.full
