@@ -20,7 +20,8 @@ Python_results gets, only when the whole calculation succeeded, a folder for eve
                                       Intermediate_Poseidons and that date as its start_date
     <date>/<member>/<result files>    the model's rows of the final run to that date, from the previous date (or
                                       start_date): every MONTH from start_date as in the web system's own
-                                      calculations, and the date itself (the forecast before the analysis)
+                                      calculations (start_date itself too, without start states), and the
+                                      date itself (the forecast before the analysis)
 and analysis.json, the diagnostics of every analysis; then Python_status.json and, last, Python_end.txt with the
 code (0 done, 1 input error, 2 run error), which is also the exit code.
 """
@@ -82,9 +83,13 @@ def calculate(job, installation, stage, work) -> None:
         model.prepare(installation, source, work / m)
     dates = sorted({m.date for m in job.measurements} | {job.end})
     times = [days(d) for d in dates]
-    clock = {0.0: job.start_time, **{t: model_time(d) for t, d in zip(times, dates)}}    # day -> model time
+    own = job.starts[0] is None                            # no start states: the model's own initial state
+    # day -> model time; without start states the first run starts at model time 0 and, as the web system's own
+    # runs, has a row at start_date itself (the model's food web allows one release step before the first row)
+    clock = {0.0: 0.0 if own else job.start_time, **{t: model_time(d) for t, d in zip(times, dates)}}
     months = int((clock[times[-1]] - job.start_time) / MONTH)
-    moments = sorted({*(clock[t] for t in times), *(job.start_time + k * MONTH for k in range(1, months + 1))})
+    moments = sorted({*(clock[t] for t in times),
+                      *(job.start_time + k * MONTH for k in range(0 if own else 1, months + 1))})
     restarts = {0.0: list(job.starts)}                    # day -> every member's restart state at that day
     runs = [{} for _ in members]                           # member -> {day: result rows of its last run to it}
 
@@ -98,7 +103,6 @@ def calculate(job, installation, stage, work) -> None:
 
     rng = np.random.default_rng(job.seed)
     forecast = member_forecast(step, installation.workers)
-    own = job.starts[0] is None                            # no start states: the model's own initial state
     first = forecast(np.empty((0, len(members))) if own else np.column_stack([s.values for s in job.starts]),
                      0.0, times[0])
     state = restarts[times[0]][0]

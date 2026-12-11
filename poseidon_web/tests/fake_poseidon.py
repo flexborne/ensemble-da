@@ -2,10 +2,12 @@
 
 Water: dc/dt = -0.5 c + rate + release(dt), with the member's rate in BLS/rate.txt and the release in the steps of
 BLS/rlriv1.dat, read from the start of the run as POSEIDON reads its release series; from initconc.dat
-(Initial = True) or from c0 = 1 at model time 0. A file BLS/fail makes it exit with code 3.
+(Initial = True) or from c0 = 1 at model time 0. A file BLS/fail makes it exit with code 3, BLS/pause print a
+check's message and wait at a Fortran PAUSE, as the Intel build does without a terminal.
 """
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
@@ -22,6 +24,9 @@ def main():
     work = Path.cwd()
     if (work / 'BLS' / 'fail').exists():
         sys.exit(3)
+    if (work / 'BLS' / 'pause').exists():
+        print(' Error in time moments.\n Only 1 time moment could be prior to output times\nFORTRAN PAUSE', flush=True)
+        time.sleep(3600)
     proj = next(p for p in work.iterdir() if p.name.lower() == 'proj.dat').read_text(encoding='latin-1')
     restart = re.search(r'^\s*(True|False)\s+Initial', proj, re.MULTILINE)[1] == 'True'
     release = (work / 'BLS' / 'release.dat').read_text(encoding='latin-1').splitlines()

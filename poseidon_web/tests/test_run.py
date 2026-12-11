@@ -42,9 +42,10 @@ def test_calculation_publishes_a_folder_per_date_with_states_and_rows(tmp_path, 
     assert sorted(p.relative_to(results / dates[0]).as_posix() for p in (results / dates[0]).glob('*/*')) == [
         f'{d}/{h}' for d, h in MEMBERS]
     assert {p.name for p in (results / dates[0] / '1' / '0').iterdir()} == {'Initconc.dat', *RESULT_FILES}
-    # the rows of the run to each date, from the previous one: 0.083 years after 1986-07-01 and after that, the date
+    # the rows of the run to each date, from the previous one: 1986-07-01 (no start states), every 0.083 years
+    # after it, the date
     assert [row_times(results / d / '2' / '1' / 'concwat_1Lay.txt') for d in dates] == [
-        pytest.approx([JUL15], abs=1e-4), pytest.approx([START + 0.083, AUG20], abs=1e-4),
+        pytest.approx([START, JUL15], abs=1e-4), pytest.approx([START + 0.083, AUG20], abs=1e-4),
         pytest.approx([START + 0.166, SEP01], abs=1e-4)]
     for day, time, analysed in zip(dates, (JUL15, AUG20, SEP01), (True, True, False)):
         state = read_state(results / day / '2' / '1' / 'Initconc.dat')
@@ -100,7 +101,7 @@ def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, insta
     dates = ['1986-07-15', '1986-08-20', '1986-09-01']
     assert sorted(p.name for p in results.iterdir() if p.is_dir()) == dates
     times = row_times(*(results / d / '2' / '1' / 'concwat_1Lay.txt' for d in dates))
-    assert len(times) == 5 and times == sorted(times)       # the final run of each interval, once
+    assert len(times) == 6 and times == sorted(times)       # start_date, the final run of each interval, once
 
 
 def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_series(tmp_path, installation):
@@ -159,6 +160,14 @@ def test_a_failed_member_publishes_nothing(tmp_path, installation):
     assert run_job(root, replace(installation, workers=2)) == 2
     assert 'exit code 3' in status(root)['message']
     assert set(outputs(root)) == {'Python_end.txt', 'Python_status.json'}
+
+
+def test_a_model_waiting_at_a_pause_is_stopped(tmp_path, installation):
+    root = make_job(tmp_path / 'job')
+    (root / 'Poseidon_parameters' / '1' / '1' / 'BLS' / 'pause').touch()
+    assert run_job(root, replace(installation, workers=2)) == 2
+    message = status(root)['message']
+    assert message.startswith('RuntimeError: POSEIDON stopped at a PAUSE') and 'Error in time moments' in message
 
 
 def test_command_line(tmp_path):

@@ -29,6 +29,8 @@ RELEASE_SERIES = re.compile(r'rl(?:prec|riv|oth)\d+\.dat', re.IGNORECASE)
 SERIES = '.release-series'                      # the member's release series as given, in its work directory
 
 
+PAUSE = re.compile(rb'^[ \t]*(?:fortran[ \t]+)?pause\b', re.IGNORECASE | re.MULTILINE)   # the model waits
+
 @dataclass(frozen=True)
 class Installation:
     """The server's POSEIDON. Every member's work directory is a copy of model_dir with the member's Proj.dat
@@ -165,24 +167,36 @@ def _file(folder, name) -> Path:
 
 
 def _execute(command, work, terminal):
-    """Exit code and output of the command run in `work`."""
-    if not terminal:
-        done = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True)
-        return done.returncode, (done.stdout + done.stderr).decode('latin-1')
-    controller, terminal_end = pty.openpty()
-    output = bytearray()
-    with subprocess.Popen(command, cwd=work, stdin=terminal_end, stdout=terminal_end, stderr=terminal_end) as p:
-        os.close(terminal_end)
+    """Exit code and output of the command run in `work`. The model's checks end in a Fortran PAUSE after their
+    message, and a build without a terminal then waits for ever: at a PAUSE the model is stopped, RuntimeError."""
+    if terminal:
+        reader, writer = pty.openpty()
+        p = subprocess.Popen(command, cwd=work, stdin=writer, stdout=writer, stderr=writer)
+        os.close(writer)
+    else:
+        p = subprocess.Popen(command, cwd=work, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+        reader = p.stdout.fileno()
+    output, paused = bytearray(), False
+    with p:
         while True:                              # drain until the end of output or the model's exit
-            if select.select([controller], [], [], 0.2)[0]:
+            if select.select([reader], [], [], 0.2)[0]:
                 try:
-                    chunk = os.read(controller, 65536)
+                    chunk = os.read(reader, 65536)
                 except OSError:                  # every writer has closed the terminal (Linux)
                     chunk = b''
                 if not chunk:
                     break
                 output += chunk
+                if PAUSE.search(output, max(0, len(output) - len(chunk) - 64)):
+                    paused = True
+                    p.kill()
+                    break
             elif p.poll() is not None:           # exited; a process it started may still hold the terminal
                 break
-    os.close(controller)
-    return p.returncode, output.decode('latin-1')
+    if terminal:
+        os.close(reader)
+    log = output.decode('latin-1')
+    if paused:
+        raise RuntimeError(f'POSEIDON stopped at a PAUSE in {work}: {log[-800:]}')
+    return p.returncode, log
