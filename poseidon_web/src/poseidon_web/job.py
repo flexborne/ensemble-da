@@ -17,8 +17,8 @@ Settings: start_date and end_date (YYYY-MM-DD or YYYY/MM/DD); measurement_error,
 measurement, its log-normal geometric standard deviation being 1 + measurement_error (default 0.3: 1.3, as in the
 validated experiment); horizontal_radius_km, vertical_radius_m and time_radius_months of the localization
 (default 100 km, 100 m, 12 months, as in the validated experiment); seed of the random perturbations;
-smoother_window_years, the half-width of the symmetric observation window of the smoother (0.25 in the article;
-without it: the filter); perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
+smoother_window_months, the half-width of the symmetric observation window of the smoother, delta of the web form
+(3 in the article; without it: the filter); perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
 member parts into that many copies in this calculation. Measurements lie after start_date, up to end_date.
 """
 from __future__ import annotations
@@ -33,9 +33,9 @@ from .boxes import boxes_at
 from .state import WaterState, read_state
 
 SETTINGS = {'start_date', 'end_date', 'measurement_error', 'horizontal_radius_km', 'vertical_radius_m',
-            'time_radius_months', 'seed', 'smoother_window_years', 'perturbed_copies', 'perturbation_gsd',
+            'time_radius_months', 'seed', 'smoother_window_months', 'perturbed_copies', 'perturbation_gsd',
             'perturbation_radius_km'}
-MONTH_DAYS = 365.25 / 12                  # the analysis times are days since start_date
+MONTH_DAYS = 365.25 / 12                  # the analysis times are days since start_date; a month of the settings
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ class Job:
     gsd: float                                # geometric standard deviation of a measurement: 1 + measurement_error
     radii: tuple[float, float, float]         # localization radii: horizontal (m), vertical (m), time (days)
     seed: int | None
-    window: float | None                      # smoother: half-width of the observation window (years); None: filter
+    window: float | None                      # smoother: half-width of the observation window (days); None: filter
     copies: int                               # copies every member parts into in this calculation
     perturbation: tuple[float, float] | None  # (gsd, correlation radius in m) of the copies' water states
     members: tuple[str, ...]                  # '<deposition>/<hydrology>[/<copy>]', in numeric order
@@ -86,10 +86,11 @@ def read_job(root) -> Job:
     start, end = read_date(settings['start_date']), read_date(settings['end_date'])
     if not start < end:
         raise ValueError('end_date must be after start_date')
-    window = None if settings.get('smoother_window_years') is None else float(settings['smoother_window_years'])
+    window = (None if settings.get('smoother_window_months') is None
+              else float(settings['smoother_window_months']) * MONTH_DAYS)
     copies = int(settings.get('perturbed_copies', 1))
     if window is not None and not window > 0 or copies < 1:
-        raise ValueError('smoother_window_years must be positive and perturbed_copies at least 1')
+        raise ValueError('smoother_window_months must be positive and perturbed_copies at least 1')
     perturbation = None
     if copies > 1:
         if not {'perturbation_gsd', 'perturbation_radius_km'} <= settings.keys():
