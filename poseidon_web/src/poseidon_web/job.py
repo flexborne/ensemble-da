@@ -18,14 +18,16 @@ measurement, its log-normal geometric standard deviation being 1 + measurement_e
 validated experiment); horizontal_radius_km, vertical_radius_m and time_radius_months of the localization
 (default 100 km, 100 m, 12 months, as in the validated experiment); seed of the random perturbations;
 smoother_window_months, the half-width of the symmetric observation window of the smoother, delta of the web form
-(3 in the article; without it: the filter); perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
+(3 in the article; without it: the filter); grouping_months (default 0.25): from the earliest measurement date
+not yet grouped, every date within that many months of it is one analysis date, the group's last;
+perturbed_copies (default 1), with perturbation_gsd and perturbation_radius_km: every
 member parts into that many copies in this calculation. Measurements lie after start_date, up to end_date.
 """
 from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
@@ -33,14 +35,14 @@ from .boxes import boxes_at
 from .state import WaterState, read_state
 
 SETTINGS = {'start_date', 'end_date', 'measurement_error', 'horizontal_radius_km', 'vertical_radius_m',
-            'time_radius_months', 'seed', 'smoother_window_months', 'perturbed_copies', 'perturbation_gsd',
+            'time_radius_months', 'seed', 'smoother_window_months', 'grouping_months', 'perturbed_copies', 'perturbation_gsd',
             'perturbation_radius_km'}
 MONTH_DAYS = 365.25 / 12                  # the analysis times are days since start_date; a month of the settings
 
 
 @dataclass(frozen=True)
 class Measurement:
-    date: date
+    date: date                                # the analysis date of its group
     lat: float
     lon: float
     value: float
@@ -109,6 +111,10 @@ def read_job(root) -> Job:
     outside = [m.date for m in measurements if not start < m.date <= end]
     if outside:
         raise ValueError(f'measurements must lie after start_date, up to end_date (got {outside[0]})')
+    grouping = float(settings.get('grouping_months', 0.25))
+    if grouping < 0:
+        raise ValueError('grouping_months must not be negative')
+    measurements = group(measurements, grouping * MONTH_DAYS)
     if window is not None and not any(m.date < end for m in measurements):
         raise ValueError('the smoother analyses the measurement dates before end_date, and there are none')
     error = float(settings.get('measurement_error', 0.3))
@@ -119,6 +125,20 @@ def read_job(root) -> Job:
     seed = None if settings.get('seed') is None else int(settings['seed'])
     return Job(root, start, end, start_time, 1 + error, radii, seed, window, copies, perturbation, members, sources,
                starts, measurements)
+
+
+def group(measurements, days) -> tuple:
+    """The measurements with the analysis date of their group: from the earliest date not yet grouped, every date
+    within `days` of it, at the group's last date, so that the state at an analysis date takes in no measurement
+    after it (a continuation from that date relies on this)."""
+    groups = []
+    for day in sorted({m.date for m in measurements}):
+        if groups and (day - groups[-1][0]).days <= days:
+            groups[-1].append(day)
+        else:
+            groups.append([day])
+    last = {day: g[-1] for g in groups for day in g}
+    return tuple(replace(m, date=last[m.date]) for m in measurements)
 
 
 def _input(member) -> str:

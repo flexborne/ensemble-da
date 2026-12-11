@@ -72,6 +72,17 @@ def test_assimilation_settings(tmp_path):
     assert job.gsd == 1.05 and job.radii == (500e3, 10.0, 0.5 * MONTH_DAYS)
 
 
+def test_measurement_dates_group_from_the_earliest_at_the_last(tmp_path):
+    rows = ''.join(f'1986/{d},41.5,29.5,1.2,10\n' for d in ('07/15', '07/20', '07/22', '07/23', '08/20'))
+    measurements = 'Date,DegN,DegE,Value,Depth\n' + rows
+    dates = {g: [str(m.date) for m in read_job(make_job(tmp_path / str(g), measurements, **s)).measurements]
+             for g, s in (('default', {}), (0, {'grouping_months': 0}), (1, {'grouping_months': 1}))}
+    # 0.25 month (7.6 days): 07-20 and 07-22 lie within it of 07-15, 07-23 starts the next group
+    assert dates['default'] == ['1986-07-22'] * 3 + ['1986-07-23', '1986-08-20']
+    assert dates[0] == ['1986-07-15', '1986-07-20', '1986-07-22', '1986-07-23', '1986-08-20']
+    assert dates[1] == ['1986-07-23'] * 4 + ['1986-08-20']             # 08-20 is 36 days after 07-15
+
+
 def test_period_files(tmp_path):
     shutil.copy(DATA / 'release.dat', tmp_path)
     shutil.copy(DATA / 'proj.dat', tmp_path)
