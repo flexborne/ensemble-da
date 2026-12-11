@@ -170,6 +170,7 @@ def test_a_model_waiting_at_a_pause_is_stopped(tmp_path, installation):
     assert message.startswith('RuntimeError: POSEIDON stopped at a PAUSE') and 'Error in time moments' in message
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='the stand-in executable is a shell script')
 def test_command_line(tmp_path):
     poseidon = tmp_path / 'model' / 'poseidon'               # an executable in its model folder
     poseidon.parent.mkdir()

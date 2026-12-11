@@ -11,7 +11,6 @@ are read from the start of every run too, so a run from a later state gets them 
 from __future__ import annotations
 
 import os
-import pty
 import re
 import select
 import shutil
@@ -170,6 +169,7 @@ def _execute(command, work, terminal):
     """Exit code and output of the command run in `work`. The model's checks end in a Fortran PAUSE after their
     message, and a build without a terminal then waits for ever: at a PAUSE the model is stopped, RuntimeError."""
     if terminal:
+        import pty                               # Linux and macOS only (wine); not on Windows
         reader, writer = pty.openpty()
         p = subprocess.Popen(command, cwd=work, stdin=writer, stdout=writer, stderr=writer)
         os.close(writer)
@@ -180,19 +180,22 @@ def _execute(command, work, terminal):
     output, paused = bytearray(), False
     with p:
         while True:                              # drain until the end of output or the model's exit
-            if select.select([reader], [], [], 0.2)[0]:
-                try:
-                    chunk = os.read(reader, 65536)
-                except OSError:                  # every writer has closed the terminal (Linux)
-                    chunk = b''
-                if not chunk:
+            # a pipe ends when the model exits; a terminal may outlive it (a process it started holds it), so it
+            # is polled (select works on pipes on Linux and macOS only, on terminals everywhere it exists)
+            if terminal and not select.select([reader], [], [], 0.2)[0]:
+                if p.poll() is not None:
                     break
-                output += chunk
-                if PAUSE.search(output, max(0, len(output) - len(chunk) - 64)):
-                    paused = True
-                    p.kill()
-                    break
-            elif p.poll() is not None:           # exited; a process it started may still hold the terminal
+                continue
+            try:
+                chunk = os.read(reader, 65536)
+            except OSError:                      # every writer has closed the terminal (Linux)
+                chunk = b''
+            if not chunk:
+                break
+            output += chunk
+            if PAUSE.search(output, max(0, len(output) - len(chunk) - 64)):
+                paused = True
+                p.kill()
                 break
     if terminal:
         os.close(reader)
