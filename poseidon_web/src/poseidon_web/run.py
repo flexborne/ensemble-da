@@ -21,11 +21,8 @@ Python_results gets, only when the whole calculation succeeded, a folder for eve
     <date>/<member>/<result files>    the model's rows of the final run to that date, from the previous date (or
                                       start_date): every MONTH from start_date as in the web system's own
                                       calculations, and the date itself (the forecast before the analysis)
-and
-    crossdates.txt                    the analysis dates: Date,ModelTime
-    analysis.json                     diagnostics of every analysis
-then Python_status.json and, last, Python_end.txt with the code (0 done, 1 input error, 2 run error), which is
-also the exit code.
+and analysis.json, the diagnostics of every analysis; then Python_status.json and, last, Python_end.txt with the
+code (0 done, 1 input error, 2 run error), which is also the exit code.
 """
 from __future__ import annotations
 
@@ -130,8 +127,6 @@ def calculate(job, installation, stage, work) -> None:
             restarts[t][i].write(folder / 'Initconc.dat', analysed[t][:, i])
             for name, (header, rows) in runs[i][t].items():
                 (folder / name).write_text(''.join(header + rows), encoding='latin-1')
-    (stage / 'crossdates.txt').write_text('Date,ModelTime\n' + ''.join(
-        f'{date_of[t]},{clock[t]:.10g}\n' for t in sorted(diagnostics)), encoding='utf-8')
     (stage / 'analysis.json').write_text(json.dumps([{'date': date_of[t], **d} for t, d in diagnostics.items()],
                                                     indent=1), encoding='utf-8')
 

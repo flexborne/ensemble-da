@@ -52,8 +52,6 @@ def test_calculation_publishes_a_folder_per_date_with_states_and_rows(tmp_path, 
         forecast = np.array(last.split()[1:], dtype=float)           # the fake writes the whole state in each row
         assert state.time == pytest.approx(time, abs=1e-9)
         assert np.allclose(state.values, forecast, rtol=1e-3) != analysed     # a state file keeps 4 digits
-    assert (results / 'crossdates.txt').read_text() == (
-        'Date,ModelTime\n1986-07-15,1986.536986\n1986-08-20,1986.635616\n')    # 1986 + 196/365, 1986 + 232/365
     analyses = json.loads((results / 'analysis.json').read_text())
     assert [a['date'] for a in analyses] == ['1986-07-15', '1986-08-20']
     assert [a['n_obs'] for a in analyses] == [2, 1] and all(a['n_members'] == 4 for a in analyses)
@@ -103,8 +101,6 @@ def test_the_article_smoother_analyses_each_date_with_its_window(tmp_path, insta
     assert sorted(p.name for p in results.iterdir() if p.is_dir()) == dates
     times = row_times(*(results / d / '2' / '1' / 'concwat_1Lay.txt' for d in dates))
     assert len(times) == 5 and times == sorted(times)       # the final run of each interval, once
-    assert [line.split(',')[0] for line in (results / 'crossdates.txt').read_text().splitlines()[1:]] == [
-        '1986-07-15', '1986-08-20']                          # end_date is forecast, not analysed
 
 
 def test_perturbed_copies_part_at_the_first_measurement_date_and_continue_the_series(tmp_path, installation):
